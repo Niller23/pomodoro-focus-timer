@@ -629,3 +629,46 @@ html.m #cstimer-app .dialog-scroll {
     transition: none;
   }
 }
+
+/* Help stays compact without changing the original timer layout. */
+.cs-help-bubble {
+  z-index: 10000;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 24px));
+  color: var(--popover-foreground);
+  background: var(--popover);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 12px;
+  font:
+    14px/1.45 Arial,
+    sans-serif;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+#cstimer-app .help-term {
+  all: unset;
+  color: inherit;
+  font: inherit;
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.15em;
+}
+
+#cstimer-app .help-term:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+#cstimer-app .help-glossary p,
+#cstimer-app .penalty-help {
+  font-size: 0.9em;
+  line-height: 1.4;
+  margin: 0.6em 0;
+}
+
+#cstimer-app .help-term {
+  position: relative;
+  z-index: 20;
+}

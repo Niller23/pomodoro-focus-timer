@@ -7,6 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type ReactElement,
 } from "react";
 
 import {
@@ -26,6 +27,76 @@ import {
   type Solve,
   type TimerSettings,
 } from "@/lib/cstimer";
+
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+
+const HELP = {
+  ao5: "ao5 — průměr posledních 5 řešení. Nejlepší a nejhorší výsledek se vyřadí; zbývající 3 se zprůměrují. Jeden DNF se vyřadí jako nejhorší, dva nebo více znamenají DNF.",
+  ao12: "ao12 — průměr posledních 12 řešení po vyřazení nejlepšího a nejhoršího výsledku. Jeden DNF se vyřadí, dva nebo více znamenají DNF.",
+  DNF: "DNF (Did Not Finish) — nedokončené nebo neplatné řešení. Nepočítá se mezi úspěšná řešení.",
+  plus2:
+    "+2 — penalizace, která k naměřenému času přičte 2 sekundy. Například 12,34 s se změní na 14,34 s.",
+};
+
+function Hint({ text, children }: { text: string; children: ReactElement }) {
+  return (
+    <TooltipProvider delayDuration={250}>
+      <Tooltip>
+        <TooltipTrigger asChild>{children}</TooltipTrigger>
+        <TooltipContent className="cs-help-bubble" sideOffset={8}>
+          {text}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
+function HelpTerm({ term, text }: { term: string; text: string }) {
+  return (
+    <Popover>
+      <Hint text={text}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="help-term"
+            aria-label={`Vysvětlit ${term}`}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            {term}
+          </button>
+        </PopoverTrigger>
+      </Hint>
+      <PopoverContent
+        className="cs-help-bubble"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
+        {text}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function Glossary() {
+  return (
+    <section className="help-glossary" aria-label="Vysvětlivky zkratek">
+      <h3>Vysvětlivky zkratek</h3>
+      <p>{HELP.ao5}</p>
+      <p>{HELP.ao12}</p>
+      <p>{HELP.DNF}</p>
+      <p>{HELP.plus2}</p>
+    </section>
+  );
+}
+
+const NAV_HELP: Record<string, string> = {
+  OPTION: "Nastavení — vzhled, velikost časovače a způsob měření.",
+  EXPORT: "Záloha — export nebo import časů a nastavení.",
+  SCRAMBLE: "Scramble — zobrazit nebo skrýt tahy pro zamíchání kostky.",
+  "LIST TIMES": "Výsledky — zobrazit nebo skrýt historii a statistiky řešení.",
+  DONATE: "Podpořit původní csTimer — informace o podpoře projektu.",
+  TOOLS: "Nástroje — generátor scramblů a rozložení časů.",
+};
 
 type TimerPhase = "idle" | "holding" | "ready" | "running";
 type DialogName = "guide" | "options" | "export" | "about" | "donate" | "solve" | null;
@@ -111,21 +182,24 @@ interface NavButtonProps {
 
 function NavButton({ className, label, icon, ariaLabel, active = false, onClick }: NavButtonProps) {
   return (
-    <div
-      className={`mybutton ${className}${active ? " enable" : ""}`}
-      role="button"
-      tabIndex={0}
-      aria-label={ariaLabel}
-      onClick={onClick}
-      onKeyDown={(event) => activateOnKeyboard(event, onClick)}
-    >
-      <div>
-        <span>{label}</span>
-        <span className="icon" aria-hidden="true">
-          {icon}
-        </span>
+    <Hint text={NAV_HELP[ariaLabel] ?? ariaLabel}>
+      <div
+        title={NAV_HELP[ariaLabel] ?? ariaLabel}
+        className={`mybutton ${className}${active ? " enable" : ""}`}
+        role="button"
+        tabIndex={0}
+        aria-label={ariaLabel}
+        onClick={onClick}
+        onKeyDown={(event) => activateOnKeyboard(event, onClick)}
+      >
+        <div>
+          <span>{label}</span>
+          <span className="icon" aria-hidden="true">
+            {icon}
+          </span>
+        </div>
       </div>
-    </div>
+    </Hint>
   );
 }
 
@@ -251,14 +325,17 @@ function StatsPanel({
 
   return (
     <div id="stats" className="mywindow">
-      <span
-        className="chide"
-        role="button"
-        tabIndex={0}
-        aria-label="Hide times"
-        onClick={onHide}
-        onKeyDown={(event) => activateOnKeyboard(event, onHide)}
-      />
+      <Hint text="Skrýt historii a statistiky řešení.">
+        <span
+          className="chide"
+          role="button"
+          tabIndex={0}
+          aria-label="Hide times"
+          title="Skrýt historii a statistiky řešení."
+          onClick={onHide}
+          onKeyDown={(event) => activateOnKeyboard(event, onHide)}
+        />
+      </Hint>
       <div className="session-row">
         <span className="click">Session</span>
         <select
@@ -274,7 +351,15 @@ function StatsPanel({
           <option value="new">New..</option>
           <option value="del">Delete..</option>
         </select>
-        <input type="button" value="X" aria-label="Clear session" onClick={onClear} />
+        <Hint text="Vymazat všechny časy v aktuální relaci (po potvrzení).">
+          <input
+            type="button"
+            value="X"
+            aria-label="Clear session"
+            title="Vymazat aktuální relaci"
+            onClick={onClear}
+          />
+        </Hint>
       </div>
       <div className="statc">
         <table className="sumtable table">
@@ -305,13 +390,16 @@ function StatsPanel({
               </tr>
               <tr>
                 <th>
-                  <button
-                    className="table-sort"
-                    aria-label="Sort by solve number"
-                    onClick={() => sortBy("index")}
-                  >
-                    ⌕
-                  </button>
+                  <Hint text="Seřadit výsledky podle pořadí řešení.">
+                    <button
+                      className="table-sort"
+                      aria-label="Sort by solve number"
+                      title="Seřadit výsledky podle pořadí řešení."
+                      onClick={() => sortBy("index")}
+                    >
+                      ⌕
+                    </button>
+                  </Hint>
                 </th>
                 <th>
                   <button className="table-sort" onClick={() => sortBy("time")}>
@@ -319,14 +407,18 @@ function StatsPanel({
                   </button>
                 </th>
                 <th>
-                  <button className="table-sort" onClick={() => sortBy("ao5")}>
-                    ao5
-                  </button>
+                  <Hint text={HELP.ao5 + " Kliknutím seřadíte výsledky."}>
+                    <button className="table-sort" onClick={() => sortBy("ao5")}>
+                      ao5
+                    </button>
+                  </Hint>
                 </th>
                 <th>
-                  <button className="table-sort" onClick={() => sortBy("ao12")}>
-                    ao12
-                  </button>
+                  <Hint text={HELP.ao12 + " Kliknutím seřadíte výsledky."}>
+                    <button className="table-sort" onClick={() => sortBy("ao12")}>
+                      ao12
+                    </button>
+                  </Hint>
                 </th>
               </tr>
               {sortedSolves.map(({ solve, index }) => (
@@ -725,9 +817,15 @@ export default function CsTimerApp() {
               </div>
               {settings.showAverages && !hidePanels && (
                 <div id="avgstr">
-                  <span>ao5: {formatStatistic(averageOf(solves, 5), precision)}</span>
+                  <span>
+                    <HelpTerm term="ao5" text={HELP.ao5} />:{" "}
+                    {formatStatistic(averageOf(solves, 5), precision)}
+                  </span>
                   <br />
-                  <span>ao12: {formatStatistic(averageOf(solves, 12), precision)}</span>
+                  <span>
+                    <HelpTerm term="ao12" text={HELP.ao12} />:{" "}
+                    {formatStatistic(averageOf(solves, 12), precision)}
+                  </span>
                 </div>
               )}
             </td>
@@ -765,19 +863,22 @@ export default function CsTimerApp() {
             active={scrambleVisible}
             onClick={() => setScrambleVisible((value) => !value)}
           />
-          <div
-            id="logo"
-            className="mybutton"
-            role="button"
-            tabIndex={0}
-            aria-label="About csTimer"
-            onClick={() => openDialog("about")}
-            onKeyDown={(event) => activateOnKeyboard(event, () => openDialog("about"))}
-          >
-            <div>
-              <span>csTimer</span>
+          <Hint text="O aplikaci — úvodní průvodce a vysvětlivky zkratek.">
+            <div
+              id="logo"
+              className="mybutton"
+              role="button"
+              tabIndex={0}
+              aria-label="About csTimer"
+              title="O aplikaci — úvodní průvodce a vysvětlivky zkratek."
+              onClick={() => openDialog("about")}
+              onKeyDown={(event) => activateOnKeyboard(event, () => openDialog("about"))}
+            >
+              <div>
+                <span>csTimer</span>
+              </div>
             </div>
-          </div>
+          </Hint>
           <NavButton
             className="c4"
             label={
@@ -815,14 +916,17 @@ export default function CsTimerApp() {
             className="mywindow"
             style={{ fontFamily: "monospace", textAlign: "center" }}
           >
-            <span
-              className="chide"
-              role="button"
-              tabIndex={0}
-              aria-label="Hide scramble"
-              onClick={() => setScrambleVisible(false)}
-              onKeyDown={(event) => activateOnKeyboard(event, () => setScrambleVisible(false))}
-            />
+            <Hint text="Skrýt tahy pro zamíchání kostky.">
+              <span
+                className="chide"
+                role="button"
+                tabIndex={0}
+                aria-label="Hide scramble"
+                title="Skrýt tahy pro zamíchání kostky."
+                onClick={() => setScrambleVisible(false)}
+                onKeyDown={(event) => activateOnKeyboard(event, () => setScrambleVisible(false))}
+              />
+            </Hint>
             <div className="title">
               <span className="scramble-controls">
                 <select
@@ -847,13 +951,16 @@ export default function CsTimerApp() {
                     </option>
                   ))}
                 </select>{" "}
-                <input
-                  type="button"
-                  className="icon"
-                  value=""
-                  aria-label="Scramble options"
-                  onClick={() => openDialog("options")}
-                />
+                <Hint text="Nastavení scramblu a časovače.">
+                  <input
+                    type="button"
+                    className="icon"
+                    value=""
+                    aria-label="Scramble options"
+                    title="Nastavení scramblu a časovače."
+                    onClick={() => openDialog("options")}
+                  />
+                </Hint>
               </span>{" "}
               <span className="scramble-navigation">
                 <span
@@ -908,14 +1015,17 @@ export default function CsTimerApp() {
 
         {toolsVisible && (
           <div id="toolsDiv" className="mywindow">
-            <span
-              className="chide"
-              role="button"
-              tabIndex={0}
-              aria-label="Hide tools"
-              onClick={() => setToolsVisible(false)}
-              onKeyDown={(event) => activateOnKeyboard(event, () => setToolsVisible(false))}
-            />
+            <Hint text="Skrýt panel nástrojů.">
+              <span
+                className="chide"
+                role="button"
+                tabIndex={0}
+                aria-label="Hide tools"
+                title="Skrýt panel nástrojů."
+                onClick={() => setToolsVisible(false)}
+                onKeyDown={(event) => activateOnKeyboard(event, () => setToolsVisible(false))}
+              />
+            </Hint>
             <div className="tools-content">
               <span>Function</span>
               <select
@@ -1210,6 +1320,7 @@ export default function CsTimerApp() {
         >
           <h2>csTimer version 2026.11.01</h2>
           <p>Professional Speedcubing/Training Timer</p>
+          <Glossary />
           <h3>Basic functions</h3>
           <ul>
             <li>Hold Space to ready the timer, release to start, and press any key to stop.</li>
@@ -1256,18 +1367,22 @@ export default function CsTimerApp() {
                 value="OK"
                 onClick={() => setDialog(null)}
               />
-              <input
-                type="button"
-                className="buttonOK"
-                value="+2"
-                onClick={() => updateSelectedPenalty("plus2")}
-              />
-              <input
-                type="button"
-                className="buttonOK"
-                value="DNF"
-                onClick={() => updateSelectedPenalty("dnf")}
-              />
+              <Hint text={HELP.plus2}>
+                <input
+                  type="button"
+                  className="buttonOK"
+                  value="+2"
+                  onClick={() => updateSelectedPenalty("plus2")}
+                />
+              </Hint>
+              <Hint text={HELP.DNF}>
+                <input
+                  type="button"
+                  className="buttonOK"
+                  value="DNF"
+                  onClick={() => updateSelectedPenalty("dnf")}
+                />
+              </Hint>
               <input
                 type="button"
                 className="buttonOK"
@@ -1285,6 +1400,8 @@ export default function CsTimerApp() {
             <dt>Date</dt>
             <dd>{new Date(selectedSolve.date).toLocaleString()}</dd>
           </dl>
+          <p className="penalty-help">{HELP.plus2}</p>
+          <p className="penalty-help">{HELP.DNF}</p>
         </Dialog>
       )}
     </div>
