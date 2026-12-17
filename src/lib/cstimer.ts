@@ -24,6 +24,26 @@ export interface BackupData {
   settings: TimerSettings;
 }
 
+export interface DeletedTimes {
+  kind: "solve" | "session" | "clear";
+  sessionName: string;
+  solves: Solve[];
+  index: number;
+}
+
+/** Restore only deleted data, preserving any results recorded afterwards. */
+export function restoreDeletedTimes(
+  sessions: Record<string, Solve[]>,
+  deletion: DeletedTimes,
+): Record<string, Solve[]> {
+  const current = sessions[deletion.sessionName] ?? [];
+  const ids = new Set(current.map((solve) => solve.id));
+  const missing = deletion.solves.filter((solve) => !ids.has(solve.id));
+  const restored = [...current];
+  restored.splice(Math.min(deletion.index, restored.length), 0, ...missing);
+  return { ...sessions, [deletion.sessionName]: restored };
+}
+
 export const INITIAL_SCRAMBLE = "L2 B2 U F2 D L2 D R2 U2 F2 R2 D F L' B L2 B2 L' R2 F' R";
 
 export const DEFAULT_SETTINGS: TimerSettings = {

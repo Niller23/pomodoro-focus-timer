@@ -21,10 +21,12 @@ import {
   formatTime,
   generateScramble,
   parseBackup,
+  restoreDeletedTimes,
   sessionMean,
   solveDisplayTime,
   type Penalty,
   type Solve,
+  type DeletedTimes,
   type TimerSettings,
 } from "@/lib/cstimer";
 
@@ -472,6 +474,7 @@ function OptionCheck({
 export default function CsTimerApp() {
   const [sessions, setSessions] = useState<Record<string, Solve[]>>({ "1": [] });
   const [currentSession, setCurrentSession] = useState("1");
+  const [deletions, setDeletions] = useState<DeletedTimes[]>([]);
   const [settings, setSettings] = useState<TimerSettings>(DEFAULT_SETTINGS);
   const [scrambleType, setScrambleType] = useState("333");
   const [category, setCategory] = useState("wca");
@@ -499,6 +502,7 @@ export default function CsTimerApp() {
   const selectedSolve = solves.find((solve) => solve.id === selectedSolveId) ?? null;
   const currentGuideStep = GUIDE_STEPS[guideStep] ?? GUIDE_STEPS[0]!;
   const hidePanels = phase === "running" && settings.hideWhenTiming;
+  const latestDeletion = deletions[deletions.length - 1];
 
   const nextScramble = useCallback(() => {
     setScrambleState((previous) => {
@@ -693,6 +697,10 @@ export default function CsTimerApp() {
     }
     if (value === "del") {
       if (!window.confirm(`delete session [${currentSession}]?`)) return;
+      setDeletions((previous) => [
+        ...previous,
+        { kind: "session", sessionName: currentSession, solves: [...solves], index: 0 },
+      ]);
       setSessions((previous) => {
         const next = { ...previous };
         delete next[currentSession];
@@ -709,7 +717,19 @@ export default function CsTimerApp() {
 
   const clearSession = () => {
     if (solves.length === 0 || !window.confirm("reset all times in this session?")) return;
+    setDeletions((previous) => [
+      ...previous,
+      { kind: "clear", sessionName: currentSession, solves: [...solves], index: 0 },
+    ]);
     setSessions((previous) => ({ ...previous, [currentSession]: [] }));
+  };
+
+  const undoDeletion = () => {
+    if (!latestDeletion || phase !== "idle") return;
+    setSessions((previous) => restoreDeletedTimes(previous, latestDeletion));
+    setCurrentSession(latestDeletion.sessionName);
+    setStatsVisible(true);
+    setDeletions((previous) => previous.slice(0, -1));
   };
 
   const selectSolve = (id: string) => {
@@ -730,7 +750,16 @@ export default function CsTimerApp() {
   };
 
   const deleteSelectedSolve = () => {
-    if (!selectedSolveId || !window.confirm("delete this time?")) return;
+    if (!selectedSolve || !window.confirm("delete this time?")) return;
+    setDeletions((previous) => [
+      ...previous,
+      {
+        kind: "solve",
+        sessionName: currentSession,
+        solves: [{ ...selectedSolve }],
+        index: solves.findIndex((solve) => solve.id === selectedSolve.id),
+      },
+    ]);
     setSessions((previous) => ({
       ...previous,
       [currentSession]: (previous[currentSession] ?? []).filter(
@@ -748,6 +777,7 @@ export default function CsTimerApp() {
       return;
     }
     setSessions(parsed.sessions);
+    setDeletions([]);
     setSettings(parsed.settings);
     setCurrentSession(Object.keys(parsed.sessions).sort((a, b) => Number(a) - Number(b))[0] ?? "1");
     setDialog(null);
@@ -797,6 +827,21 @@ export default function CsTimerApp() {
 
   return (
     <div id="cstimer-app" data-theme={settings.theme} className={hidePanels ? "is-timing" : ""}>
+      {latestDeletion && !hidePanels && !dialog && (
+        <div className="undo-notice" role="status" aria-live="polite">
+          <span>
+            {latestDeletion.kind === "solve"
+              ? "Pokus byl smazán."
+              : latestDeletion.kind === "session"
+                ? `Relace ${latestDeletion.sessionName} byla smazána.`
+                : `Časy v relaci ${latestDeletion.sessionName} byly vymazány.`}
+          </span>
+          <button type="button" onClick={undoDeletion} disabled={phase !== "idle"}>
+            Vrátit smazání
+          </button>
+          <small>Lze vracet postupně, dokud stránku neobnovíš nebo neimportuješ data.</small>
+        </div>
+      )}
       <table id="timer" border={0} aria-label="Rubik's cube timer">
         <tbody>
           <tr>

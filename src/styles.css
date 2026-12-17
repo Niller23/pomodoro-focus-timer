@@ -672,3 +672,47 @@ html.m #cstimer-app .dialog-scroll {
   position: relative;
   z-index: 20;
 }
+
+#cstimer-app .undo-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 1rem;
+  transform: translateX(-50%);
+  z-index: 110;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px;
+  border: 1px solid var(--cs-border);
+  border-radius: 6px;
+  color: var(--cs-fg);
+  background: var(--cs-panel);
+  font:
+    14px/1.4 Arial,
+    sans-serif;
+}
+
+#cstimer-app .undo-notice small {
+  grid-column: 1 / -1;
+}
+
+#cstimer-app .undo-notice button {
+  cursor: pointer;
+  padding: 8px 10px;
+  color: var(--cs-fg);
+  background: var(--cs-input);
+  border: 1px solid var(--cs-fg);
+  border-radius: 4px;
+}
+
+#cstimer-app .undo-notice button:focus-visible {
+  outline: 2px solid var(--cs-fg);
+  outline-offset: 2px;
+}
+
+html.m #cstimer-app .undo-notice {
+  bottom: calc(10vh + 12px);
+}
