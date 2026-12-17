@@ -94,6 +94,33 @@ export interface BackupData {
   settings: TimerSettings;
 }
 
+export function backupSnapshot(data: BackupData): string {
+  const sessions = Object.fromEntries(
+    Object.keys(data.sessions)
+      .sort()
+      .map((name) => [name, data.sessions[name]]),
+  );
+  return JSON.stringify({ sessions, settings: data.settings });
+}
+
+export function backupStatus(current: string, copied: string | null) {
+  return copied === null ? "none" : copied === current ? "current" : "changed";
+}
+
+export function ao5GoalProgress(solves: Solve[], targetMs: number) {
+  const average = averageOf(solves, 5);
+  const target = Number.isFinite(targetMs) && targetMs > 0 ? targetMs : 20000;
+  return {
+    average,
+    percent:
+      typeof average === "number"
+        ? Math.min(100, Math.round((target / Math.max(1, average)) * 100))
+        : 0,
+    achieved: typeof average === "number" && average <= target,
+    gap: typeof average === "number" ? Math.max(0, average - target) : null,
+  };
+}
+
 export interface DeletedTimes {
   kind: "solve" | "session" | "clear";
   sessionName: string;

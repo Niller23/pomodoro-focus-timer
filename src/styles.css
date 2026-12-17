@@ -776,3 +776,75 @@ html.m #cstimer-app .undo-notice {
   font-size: 0.85em;
   line-height: 1.4;
 }
+
+#cstimer-app #stats .stats-health {
+  flex: none;
+  padding: 6px;
+  font:
+    12px/1.35 Arial,
+    sans-serif;
+  text-align: left;
+}
+
+#cstimer-app .stats-health section + section {
+  margin-top: 8px;
+  border-top: 1px solid var(--cs-border);
+  padding-top: 6px;
+}
+
+#cstimer-app .stats-health p {
+  margin: 3px 0;
+}
+
+#cstimer-app .stats-health small {
+  display: block;
+}
+
+#cstimer-app .stats-health button {
+  margin-top: 4px;
+  padding: 4px 6px;
+  color: var(--cs-fg);
+  background: var(--cs-input);
+  border: 1px solid var(--cs-border);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+#cstimer-app .stats-health input {
+  width: 5em;
+  max-width: 100%;
+  margin-left: 4px;
+}
+
+#cstimer-app .stats-health progress {
+  display: block;
+  width: 100%;
+  margin: 4px 0;
+  accent-color: var(--cs-link);
+}
+
+#cstimer-app #stats {
+  min-height: 330px;
+}
+
+html.m #cstimer-app #stats {
+  max-height: 55%;
+  min-height: 0;
+  overflow: auto;
+}
+
+#cstimer-app .backup-warning {
+  font-size: 0.85em;
+  line-height: 1.4;
+}
+
+#cstimer-app .stats-health {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+html.m #cstimer-app #stats .statc,
+html.m #cstimer-app #stats .stattl {
+  width: 100%;
+  min-width: 0;
+}

@@ -15,6 +15,9 @@ import {
   INITIAL_SCRAMBLE,
   SCRAMBLE_TYPES,
   averageOf,
+  backupSnapshot,
+  backupStatus,
+  ao5GoalProgress,
   bestTime,
   effectiveTime,
   formatStatistic,
@@ -284,6 +287,11 @@ interface StatsPanelProps {
   onClear: () => void;
   onHide: () => void;
   onSelectSolve: (id: string) => void;
+  backupLabel: string;
+  backupTime: string | null;
+  onBackup: () => void;
+  goal: number;
+  onGoalChange: (value: number) => void;
 }
 
 function StatsPanel({
@@ -295,7 +303,13 @@ function StatsPanel({
   onClear,
   onHide,
   onSelectSolve,
+  backupLabel,
+  backupTime,
+  onBackup,
+  goal,
+  onGoalChange,
 }: StatsPanelProps) {
+  const progress = ao5GoalProgress(solves, goal * 1000);
   const [sortColumn, setSortColumn] = useState<SortColumn>("index");
   const [descending, setDescending] = useState(true);
   const current = solves.length > 0 ? effectiveTime(solves[solves.length - 1]!) : null;
@@ -366,6 +380,51 @@ function StatsPanel({
         </Hint>
       </div>
       <div className="statc">
+        <div className="stats-health">
+          <section aria-label="Stav zálohy">
+            <strong>Záloha</strong>
+            <p role="status">{backupLabel}</p>
+            {backupTime && <small>Poslední kopie: {backupTime}</small>}
+            <button type="button" onClick={onBackup}>
+              Otevřít zálohu
+            </button>
+          </section>
+          <section aria-label="Pokrok k cíli">
+            <label>
+              Cílové ao5 (s){" "}
+              <input
+                type="number"
+                min={0.01}
+                max={3600}
+                step={0.01}
+                value={goal}
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  if (Number.isFinite(value) && value >= 0.01 && value <= 3600) onGoalChange(value);
+                }}
+              />
+            </label>
+            <progress aria-label="Pokrok k cíli ao5" max={100} value={progress.percent} />
+            <p>
+              ao5: {formatStatistic(progress.average, precision)} · cíl:{" "}
+              {formatTime(goal * 1000, precision)} s
+            </p>
+            <small>
+              {progress.average === null
+                ? `Pro ao5 zbývá ${Math.max(0, 5 - solves.length)} pokusů.`
+                : progress.average === "DNF"
+                  ? "ao5 je DNF — k cíli je potřeba platný průměr."
+                  : progress.achieved
+                    ? "Cíl splněn!"
+                    : `Do cíle zbývá zlepšit ao5 o ${formatTime(progress.gap ?? 0, precision)} s.`}
+            </small>
+            <Hint text="Ukazatel = cílový čas / aktuální ao5, nejvýše 100 %. Cíl je splněn při ao5 menším nebo rovném cíli.">
+              <button type="button" className="goal-explanation">
+                Jak se počítá pokrok?
+              </button>
+            </Hint>
+          </section>
+        </div>
         <table className="sumtable table">
           <tbody>
             <tr>
@@ -602,6 +661,10 @@ export default function CsTimerApp() {
   const [dialog, setDialog] = useState<DialogName>(null);
   const [selectedSolveId, setSelectedSolveId] = useState<string | null>(null);
   const [backupText, setBackupText] = useState("");
+  const [copiedBackup, setCopiedBackup] = useState<string | null>(null);
+  const [backupTime, setBackupTime] = useState<string | null>(null);
+  const [backupFeedback, setBackupFeedback] = useState("");
+  const [goal, setGoal] = useState(20);
   const [importError, setImportError] = useState("");
   const [copied, setCopied] = useState(false);
   const [toolFunction, setToolFunction] = useState("scrgen");
@@ -618,6 +681,14 @@ export default function CsTimerApp() {
   const currentGuideStep = GUIDE_STEPS[guideStep] ?? GUIDE_STEPS[0]!;
   const hidePanels = phase === "running" && settings.hideWhenTiming;
   const latestDeletion = deletions[deletions.length - 1];
+  const currentBackup = backupSnapshot({ sessions, settings });
+  const backupState = backupStatus(currentBackup, copiedBackup);
+  const backupLabel =
+    backupState === "none"
+      ? "Export zatím nebyl zkopírován."
+      : backupState === "changed"
+        ? "Změny od poslední kopie exportu."
+        : "Aktuální export zkopírován.";
 
   const nextScramble = useCallback(() => {
     setScrambleState((previous) => {
@@ -761,6 +832,7 @@ export default function CsTimerApp() {
     if (name === "export") {
       setBackupText(JSON.stringify({ sessions, settings }, null, 2));
       setImportError("");
+      setBackupFeedback("");
     }
     setDialog(name);
   };
@@ -896,6 +968,24 @@ export default function CsTimerApp() {
     setSettings(parsed.settings);
     setCurrentSession(Object.keys(parsed.sessions).sort((a, b) => Number(a) - Number(b))[0] ?? "1");
     setDialog(null);
+  };
+
+  const copyBackup = async () => {
+    try {
+      await navigator.clipboard.writeText(backupText);
+      const parsed = parseBackup(backupText);
+      if (parsed) {
+        setCopiedBackup(backupSnapshot(parsed));
+        setBackupTime(new Date().toLocaleTimeString("cs-CZ"));
+      }
+      setBackupFeedback(
+        "Export zkopírován. Vlož ho do souboru a ulož mimo aplikaci; samotná schránka není trvalá záloha.",
+      );
+    } catch {
+      setBackupFeedback(
+        "Kopírování se nepodařilo. Označ a zkopíruj export ručně; stav zálohy se nezměnil.",
+      );
+    }
   };
 
   const timerPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -1170,6 +1260,11 @@ export default function CsTimerApp() {
             onClear={clearSession}
             onHide={() => setStatsVisible(false)}
             onSelectSolve={selectSolve}
+            backupLabel={backupLabel}
+            backupTime={backupTime}
+            onBackup={() => openDialog("export")}
+            goal={goal}
+            onGoalChange={setGoal}
           />
         )}
 
@@ -1360,7 +1455,7 @@ export default function CsTimerApp() {
                 type="button"
                 className="buttonOK"
                 value="Copy"
-                onClick={() => void navigator.clipboard.writeText(backupText)}
+                onClick={() => void copyBackup()}
               />
               <input type="button" className="buttonOK" value="Import" onClick={importBackup} />
             </>
@@ -1375,6 +1470,11 @@ export default function CsTimerApp() {
             onChange={(event) => setBackupText(event.target.value)}
             spellCheck={false}
           />
+          <p className="backup-warning">
+            Zkopírovaný export ulož mimo aplikaci. Stav kopie a cíl se sledují jen do obnovení
+            stránky.
+          </p>
+          {backupFeedback && <p role="status">{backupFeedback}</p>}
           {importError && (
             <p role="alert" className="import-error">
               {importError}
