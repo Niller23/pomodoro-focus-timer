@@ -23,6 +23,8 @@ import {
   parseBackup,
   restoreDeletedTimes,
   sessionMean,
+  searchSettings,
+  type SettingsLevel,
   solveDisplayTime,
   type Penalty,
   type Solve,
@@ -447,27 +449,140 @@ function StatsPanel({
   );
 }
 
-function OptionCheck({
-  label,
-  checked,
+function SettingsOptions({
+  settings,
   onChange,
 }: {
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
+  settings: TimerSettings;
+  onChange: (settings: TimerSettings) => void;
 }) {
+  const [query, setQuery] = useState("");
+  const [level, setLevel] = useState<SettingsLevel>("basic");
+  const options = searchSettings(query, level);
+  const searching = query.trim().length > 0;
   return (
-    <label className="option-row">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      <span>{label}</span>
-      <span className="help-link" aria-hidden="true">
-        [?]
-      </span>
-    </label>
+    <div className="settings-content">
+      <label className="settings-search" htmlFor="settings-search">
+        Vyhledat v nastavení
+      </label>
+      <div className="settings-search-row">
+        <input
+          id="settings-search"
+          type="search"
+          value={query}
+          placeholder="Např. barva, milisekundy, scramble…"
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        {query && (
+          <button type="button" onClick={() => setQuery("")}>
+            Vymazat hledání
+          </button>
+        )}
+      </div>
+      <div className="settings-levels" role="group" aria-label="Úroveň nastavení">
+        <button
+          type="button"
+          aria-pressed={!searching && level === "basic"}
+          onClick={() => {
+            setLevel("basic");
+            setQuery("");
+          }}
+        >
+          Základní
+        </button>
+        <button
+          type="button"
+          aria-pressed={!searching && level === "advanced"}
+          onClick={() => {
+            setLevel("advanced");
+            setQuery("");
+          }}
+        >
+          Pokročilé
+        </button>
+      </div>
+      <p className="settings-summary" role="status">
+        {searching
+          ? `Nalezené volby: ${options.length}. Hledání prochází základní i pokročilá nastavení.`
+          : level === "basic"
+            ? "Běžné volby pro každodenní měření."
+            : "Podrobnější nastavení zobrazení a soustředění."}
+      </p>
+      {options.length === 0 && <p>Nenalezena žádná volba. Zkus jiný výraz nebo vymaž hledání.</p>}
+      {(["basic", "advanced"] as const).map((group) => {
+        const rows = options.filter((option) => option.level === group);
+        if (!rows.length) return null;
+        return (
+          <section
+            key={group}
+            className="option-section"
+            aria-label={group === "basic" ? "Základní nastavení" : "Pokročilá nastavení"}
+          >
+            <h2>{group === "basic" ? "Základní" : "Pokročilé"}</h2>
+            {rows.map((option) => (
+              <div className="settings-item" key={option.key}>
+                <label className="option-row" htmlFor={`setting-${option.key}`}>
+                  {typeof settings[option.key] === "boolean" ? (
+                    <input
+                      id={`setting-${option.key}`}
+                      type="checkbox"
+                      checked={Boolean(settings[option.key])}
+                      aria-describedby={`setting-help-${option.key}`}
+                      onChange={(event) =>
+                        onChange({ ...settings, [option.key]: event.target.checked })
+                      }
+                    />
+                  ) : null}
+                  <span>{option.label}</span>
+                  {option.key === "theme" ? (
+                    <select
+                      id={`setting-${option.key}`}
+                      value={settings.theme}
+                      aria-describedby={`setting-help-${option.key}`}
+                      onChange={(event) =>
+                        onChange({
+                          ...settings,
+                          theme: event.target.value as TimerSettings["theme"],
+                        })
+                      }
+                    >
+                      <option value="default">csTimer</option>
+                      <option value="dark">Dark</option>
+                      <option value="blue">Blue</option>
+                    </select>
+                  ) : null}
+                  {option.key === "timerSize" || option.key === "scrambleSize" ? (
+                    <select
+                      id={`setting-${option.key}`}
+                      value={settings[option.key]}
+                      aria-describedby={`setting-help-${option.key}`}
+                      onChange={(event) =>
+                        onChange({ ...settings, [option.key]: Number(event.target.value) })
+                      }
+                    >
+                      {(option.key === "timerSize" ? [16, 20, 24] : [1.6, 2.14286, 3]).map(
+                        (value, index) => (
+                          <option key={value} value={value}>
+                            {["Small", "Normal", "Large"][index]}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                  ) : null}
+                </label>
+                <p id={`setting-help-${option.key}`}>{option.description}</p>
+              </div>
+            ))}
+          </section>
+        );
+      })}
+      {!searching && level === "basic" && (
+        <p className="settings-summary">
+          Podrž mezerník 0,3 sekundy do zezelenání časovače. Uvolněním spustíš měření; libovolnou
+          klávesou ho zastavíš.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -1224,85 +1339,7 @@ export default function CsTimerApp() {
             </>
           }
         >
-          <section className="option-section">
-            <h2>🌐 Global</h2>
-            <OptionCheck
-              label="Hide all elements when timing"
-              checked={settings.hideWhenTiming}
-              onChange={(checked) =>
-                setSettings((value) => ({ ...value, hideWhenTiming: checked }))
-              }
-            />
-            <OptionCheck
-              label="Use mouse timer"
-              checked={settings.useMouse}
-              onChange={(checked) => setSettings((value) => ({ ...value, useMouse: checked }))}
-            />
-            <OptionCheck
-              label="show average label"
-              checked={settings.showAverages}
-              onChange={(checked) => setSettings((value) => ({ ...value, showAverages: checked }))}
-            />
-          </section>
-          <section className="option-section">
-            <h2>🖥 Display</h2>
-            <OptionCheck
-              label="Use milliseconds"
-              checked={settings.useMilliseconds}
-              onChange={(checked) =>
-                setSettings((value) => ({ ...value, useMilliseconds: checked }))
-              }
-            />
-            <label className="option-row">
-              Timer size:{" "}
-              <select
-                value={settings.timerSize}
-                onChange={(event) =>
-                  setSettings((value) => ({ ...value, timerSize: Number(event.target.value) }))
-                }
-              >
-                <option value={16}>Small</option>
-                <option value={20}>Normal</option>
-                <option value={24}>Large</option>
-              </select>
-            </label>
-            <label className="option-row">
-              Scramble size:{" "}
-              <select
-                value={settings.scrambleSize}
-                onChange={(event) =>
-                  setSettings((value) => ({ ...value, scrambleSize: Number(event.target.value) }))
-                }
-              >
-                <option value={1.6}>Small</option>
-                <option value={2.14286}>Normal</option>
-                <option value={3}>Large</option>
-              </select>
-            </label>
-            <label className="option-row">
-              Select color theme:{" "}
-              <select
-                value={settings.theme}
-                onChange={(event) =>
-                  setSettings((value) => ({
-                    ...value,
-                    theme: event.target.value as TimerSettings["theme"],
-                  }))
-                }
-              >
-                <option value="default">csTimer</option>
-                <option value="dark">Dark</option>
-                <option value="blue">Blue</option>
-              </select>
-            </label>
-          </section>
-          <section className="option-section">
-            <h2>⏱ Timer</h2>
-            <p>
-              Hold the space bar for 0.3 seconds. Release when the timer turns green. Press any key
-              to stop.
-            </p>
-          </section>
+          <SettingsOptions settings={settings} onChange={setSettings} />
         </Dialog>
       )}
 

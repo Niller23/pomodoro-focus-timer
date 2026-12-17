@@ -716,3 +716,63 @@ html.m #cstimer-app .dialog-scroll {
 html.m #cstimer-app .undo-notice {
   bottom: calc(10vh + 12px);
 }
+
+#cstimer-app .settings-search {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: bold;
+}
+
+#cstimer-app .settings-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#cstimer-app .settings-search-row input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 8px;
+}
+
+#cstimer-app .settings-levels {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+#cstimer-app .settings-content button {
+  border: 1px solid var(--cs-fg);
+  border-radius: 4px;
+  padding: 8px 10px;
+  color: var(--cs-fg);
+  background: var(--cs-input);
+  cursor: pointer;
+}
+
+#cstimer-app .settings-levels button[aria-pressed="true"] {
+  background: var(--cs-enabled);
+  font-weight: bold;
+}
+
+#cstimer-app .settings-content :focus-visible {
+  outline: 2px solid var(--cs-fg);
+  outline-offset: 2px;
+}
+
+#cstimer-app .settings-item {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--cs-border);
+}
+
+#cstimer-app .settings-item select {
+  margin-left: 8px;
+}
+
+#cstimer-app .settings-item p,
+#cstimer-app .settings-summary {
+  margin: 6px 0;
+  font-size: 0.85em;
+  line-height: 1.4;
+}

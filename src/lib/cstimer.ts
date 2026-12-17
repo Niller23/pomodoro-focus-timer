@@ -19,6 +19,76 @@ export interface TimerSettings {
   theme: ThemeName;
 }
 
+export type SettingsLevel = "basic" | "advanced";
+
+export const SETTINGS_OPTIONS = [
+  {
+    key: "useMouse",
+    level: "basic",
+    label: "Use mouse timer",
+    description: "Měření myší nebo dotykem.",
+    keywords: "mys dotyk ovladani",
+  },
+  {
+    key: "showAverages",
+    level: "basic",
+    label: "show average label",
+    description: "Zobrazit průměry ao5 a ao12 pod časovačem.",
+    keywords: "statistiky prumer",
+  },
+  {
+    key: "timerSize",
+    level: "basic",
+    label: "Timer size",
+    description: "Velikost číslic časovače.",
+    keywords: "displej velikost",
+  },
+  {
+    key: "theme",
+    level: "basic",
+    label: "Select color theme",
+    description: "Barevný motiv aplikace.",
+    keywords: "barva vzhled tmavy dark blue",
+  },
+  {
+    key: "hideWhenTiming",
+    level: "advanced",
+    label: "Hide all elements when timing",
+    description: "Skrýt ostatní panely během měření.",
+    keywords: "skryt soustredeni",
+  },
+  {
+    key: "useMilliseconds",
+    level: "advanced",
+    label: "Use milliseconds",
+    description: "Zobrazovat čas s přesností na milisekundy.",
+    keywords: "presnost desetinna mista",
+  },
+  {
+    key: "scrambleSize",
+    level: "advanced",
+    label: "Scramble size",
+    description: "Velikost textu tahů pro zamíchání kostky.",
+    keywords: "velikost scramble michani",
+  },
+] as const;
+
+export function searchSettings(query: string, level: SettingsLevel) {
+  const normalize = (text: string) =>
+    text
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+  const words = normalize(query.trim()).split(/\s+/).filter(Boolean);
+  return SETTINGS_OPTIONS.filter((option) =>
+    words.length === 0
+      ? option.level === level
+      : words.every((word) =>
+          normalize(`${option.label} ${option.description} ${option.keywords}`).includes(word),
+        ),
+  );
+}
+
 export interface BackupData {
   sessions: Record<string, Solve[]>;
   settings: TimerSettings;
