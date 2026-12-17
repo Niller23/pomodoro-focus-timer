@@ -1,23 +1,28 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
+import CsTimerApp from "@/components/CsTimerApp";
+
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "csTimer - Professional Rubik's Cube Speedsolving/Training Timer" },
+      {
+        name: "description",
+        content:
+          "Professional Rubik's Cube timer with scrambles, solve history, WCA averages, sessions and export.",
+      },
+      { property: "og:title", content: "csTimer - Professional Rubik's Cube Timer" },
+      {
+        property: "og:description",
+        content: "Time your solves, generate scrambles and track ao5 and ao12 statistics.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
 function Index() {
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
-  );
+  return <CsTimerApp />;
 }

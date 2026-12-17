@@ -1,0 +1,1150 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
+
+import {
+  DEFAULT_SETTINGS,
+  INITIAL_SCRAMBLE,
+  SCRAMBLE_TYPES,
+  averageOf,
+  bestTime,
+  effectiveTime,
+  formatStatistic,
+  formatTime,
+  generateScramble,
+  parseBackup,
+  sessionMean,
+  solveDisplayTime,
+  type Penalty,
+  type Solve,
+  type TimerSettings,
+} from "@/lib/cstimer";
+
+type TimerPhase = "idle" | "holding" | "ready" | "running";
+type DialogName = "options" | "export" | "about" | "donate" | "solve" | null;
+type SortColumn = "index" | "time" | "ao5" | "ao12";
+
+const CATEGORY_OPTIONS = [
+  ["wca", "WCA"],
+  ["input", "Input"],
+  ["333", "3x3x3"],
+  ["222so", "2x2x2"],
+  ["444wca", "4x4x4"],
+  ["555wca", "5x5x5"],
+  ["666wca", "6x6x6"],
+  ["777wca", "7x7x7"],
+  ["clkwca", "Clock"],
+  ["mgmp", "Megaminx"],
+  ["pyrso", "Pyraminx"],
+  ["skbso", "Skewb"],
+  ["ftoso", "FTO (Face-Turning Octahedron)"],
+  ["sqrs", "Square-1"],
+] as const;
+
+function activateOnKeyboard(event: ReactKeyboardEvent<HTMLElement>, action: () => void) {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  event.preventDefault();
+  event.stopPropagation();
+  action();
+}
+
+interface NavButtonProps {
+  className: string;
+  label: ReactNode;
+  icon: string;
+  ariaLabel: string;
+  active?: boolean;
+  onClick: () => void;
+}
+
+function NavButton({ className, label, icon, ariaLabel, active = false, onClick }: NavButtonProps) {
+  return (
+    <div
+      className={`mybutton ${className}${active ? " enable" : ""}`}
+      role="button"
+      tabIndex={0}
+      aria-label={ariaLabel}
+      onClick={onClick}
+      onKeyDown={(event) => activateOnKeyboard(event, onClick)}
+    >
+      <div>
+        <span>{label}</span>
+        <span className="icon" aria-hidden="true">
+          {icon}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+interface DialogProps {
+  title: string;
+  className: string;
+  children: ReactNode;
+  buttons: ReactNode;
+  onClose: () => void;
+}
+
+function Dialog({ title, className, children, buttons, onClose }: DialogProps) {
+  return (
+    <>
+      <div id="gray" aria-hidden="true" />
+      <div
+        className={`dialog ${className} is-open`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") onClose();
+        }}
+      >
+        <table>
+          <tbody>
+            <tr className="dialog-title-row">
+              <td>
+                <div className="title">{title}</div>
+              </td>
+            </tr>
+            <tr className="dialog-value-row">
+              <td>
+                <div className="value">
+                  <div className="dialog-scroll">{children}</div>
+                </div>
+              </td>
+            </tr>
+            <tr className="dialog-button-row">
+              <td>
+                <div className="button">{buttons}</div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function LcdTime({
+  elapsed,
+  running,
+  precision,
+}: {
+  elapsed: number;
+  running: boolean;
+  precision: number;
+}) {
+  const text = formatTime(elapsed, running ? 1 : precision);
+  const decimalIndex = text.lastIndexOf(".");
+  const whole = decimalIndex >= 0 ? text.slice(0, decimalIndex) : text;
+  const fraction = decimalIndex >= 0 ? text.slice(decimalIndex) : "";
+  return (
+    <>
+      {whole}
+      {fraction && <span className="lcd-fraction">{fraction}</span>}
+    </>
+  );
+}
+
+interface StatsPanelProps {
+  solves: Solve[];
+  sessionName: string;
+  sessionNames: string[];
+  precision: number;
+  onSessionChange: (value: string) => void;
+  onClear: () => void;
+  onHide: () => void;
+  onSelectSolve: (id: string) => void;
+}
+
+function StatsPanel({
+  solves,
+  sessionName,
+  sessionNames,
+  precision,
+  onSessionChange,
+  onClear,
+  onHide,
+  onSelectSolve,
+}: StatsPanelProps) {
+  const [sortColumn, setSortColumn] = useState<SortColumn>("index");
+  const [descending, setDescending] = useState(true);
+  const current = solves.length > 0 ? effectiveTime(solves[solves.length - 1]!) : null;
+  const best = bestTime(solves);
+  const mean = sessionMean(solves);
+  const validCount = solves.filter((solve) => solve.penalty !== "dnf").length;
+  const sessionOptions = Array.from(
+    new Set([...Array.from({ length: 15 }, (_, index) => `${index + 1}`), ...sessionNames]),
+  ).sort((a, b) => Number(a) - Number(b));
+
+  const sortedSolves = useMemo(() => {
+    const rows = solves.map((solve, index) => ({ solve, index }));
+    const statistic = (index: number, count: number) =>
+      averageOf(solves.slice(0, index + 1), count);
+    const valueFor = ({ solve, index }: { solve: Solve; index: number }) => {
+      if (sortColumn === "index") return index;
+      if (sortColumn === "time") return effectiveTime(solve);
+      const value = statistic(index, sortColumn === "ao5" ? 5 : 12);
+      return value === null || value === "DNF" ? Number.POSITIVE_INFINITY : value;
+    };
+    return rows.sort((a, b) => (valueFor(a) - valueFor(b)) * (descending ? -1 : 1));
+  }, [descending, solves, sortColumn]);
+
+  const sortBy = (column: SortColumn) => {
+    if (sortColumn === column) setDescending((value) => !value);
+    else {
+      setSortColumn(column);
+      setDescending(column !== "index");
+    }
+  };
+
+  return (
+    <div id="stats" className="mywindow">
+      <span
+        className="chide"
+        role="button"
+        tabIndex={0}
+        aria-label="Hide times"
+        onClick={onHide}
+        onKeyDown={(event) => activateOnKeyboard(event, onHide)}
+      />
+      <div className="session-row">
+        <span className="click">Session</span>
+        <select
+          aria-label="Session"
+          value={sessionName}
+          onChange={(event) => onSessionChange(event.target.value)}
+        >
+          {sessionOptions.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+          <option value="new">New..</option>
+          <option value="del">Delete..</option>
+        </select>
+        <input type="button" value="X" aria-label="Clear session" onClick={onClear} />
+      </div>
+      <div className="statc">
+        <table className="sumtable table">
+          <tbody>
+            <tr>
+              <th />
+              <th>current</th>
+              <th>best</th>
+            </tr>
+            <tr>
+              <th className="time-label">time</th>
+              <td>{formatStatistic(current, precision)}</td>
+              <td>{formatStatistic(best, precision)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div className="stattl">
+        <div className="myscroll">
+          <table className="table">
+            <tbody>
+              <tr className="session-summary">
+                <th colSpan={4}>
+                  solve: {validCount}/{solves.length}
+                  <br />
+                  mean: {mean === null ? "DNF" : formatStatistic(mean, precision)}
+                </th>
+              </tr>
+              <tr>
+                <th>
+                  <button
+                    className="table-sort"
+                    aria-label="Sort by solve number"
+                    onClick={() => sortBy("index")}
+                  >
+                    ⌕
+                  </button>
+                </th>
+                <th>
+                  <button className="table-sort" onClick={() => sortBy("time")}>
+                    time
+                  </button>
+                </th>
+                <th>
+                  <button className="table-sort" onClick={() => sortBy("ao5")}>
+                    ao5
+                  </button>
+                </th>
+                <th>
+                  <button className="table-sort" onClick={() => sortBy("ao12")}>
+                    ao12
+                  </button>
+                </th>
+              </tr>
+              {sortedSolves.map(({ solve, index }) => (
+                <tr
+                  key={solve.id}
+                  className="click solve-row"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Solve ${index + 1}: ${solveDisplayTime(solve, precision)}`}
+                  onClick={() => onSelectSolve(solve.id)}
+                  onKeyDown={(event) => activateOnKeyboard(event, () => onSelectSolve(solve.id))}
+                >
+                  <td>{index + 1}</td>
+                  <td>{solveDisplayTime(solve, precision)}</td>
+                  <td>{formatStatistic(averageOf(solves.slice(0, index + 1), 5), precision)}</td>
+                  <td>{formatStatistic(averageOf(solves.slice(0, index + 1), 12), precision)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OptionCheck({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="option-row">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <span>{label}</span>
+      <span className="help-link" aria-hidden="true">
+        [?]
+      </span>
+    </label>
+  );
+}
+
+export default function CsTimerApp() {
+  const [sessions, setSessions] = useState<Record<string, Solve[]>>({ "1": [] });
+  const [currentSession, setCurrentSession] = useState("1");
+  const [settings, setSettings] = useState<TimerSettings>(DEFAULT_SETTINGS);
+  const [scrambleType, setScrambleType] = useState("333");
+  const [category, setCategory] = useState("wca");
+  const [scrambleState, setScrambleState] = useState({ items: [INITIAL_SCRAMBLE], index: 0 });
+  const [phase, setPhase] = useState<TimerPhase>("idle");
+  const [elapsed, setElapsed] = useState(0);
+  const [scrambleVisible, setScrambleVisible] = useState(true);
+  const [statsVisible, setStatsVisible] = useState(true);
+  const [toolsVisible, setToolsVisible] = useState(false);
+  const [dialog, setDialog] = useState<DialogName>(null);
+  const [selectedSolveId, setSelectedSolveId] = useState<string | null>(null);
+  const [backupText, setBackupText] = useState("");
+  const [importError, setImportError] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [toolFunction, setToolFunction] = useState("scrgen");
+  const [toolCount, setToolCount] = useState(5);
+  const [toolScrambles, setToolScrambles] = useState<string[]>([]);
+  const startTimeRef = useRef(0);
+  const holdTimeoutRef = useRef<number | null>(null);
+
+  const solves = sessions[currentSession] ?? [];
+  const currentScramble = scrambleState.items[scrambleState.index] ?? INITIAL_SCRAMBLE;
+  const precision = settings.useMilliseconds ? 3 : 2;
+  const selectedSolve = solves.find((solve) => solve.id === selectedSolveId) ?? null;
+  const hidePanels = phase === "running" && settings.hideWhenTiming;
+
+  const nextScramble = useCallback(() => {
+    setScrambleState((previous) => {
+      if (previous.index < previous.items.length - 1) {
+        return { ...previous, index: previous.index + 1 };
+      }
+      return {
+        items: [...previous.items, generateScramble(scrambleType)],
+        index: previous.items.length,
+      };
+    });
+  }, [scrambleType]);
+
+  const previousScramble = useCallback(() => {
+    setScrambleState((previous) => ({ ...previous, index: Math.max(0, previous.index - 1) }));
+  }, []);
+
+  const clearHoldTimeout = () => {
+    if (holdTimeoutRef.current !== null) {
+      window.clearTimeout(holdTimeoutRef.current);
+      holdTimeoutRef.current = null;
+    }
+  };
+
+  const startHold = useCallback(() => {
+    if (phase !== "idle" || dialog) return;
+    clearHoldTimeout();
+    setElapsed(0);
+    setPhase("holding");
+    holdTimeoutRef.current = window.setTimeout(() => {
+      setPhase((current) => (current === "holding" ? "ready" : current));
+      holdTimeoutRef.current = null;
+    }, 300);
+  }, [dialog, phase]);
+
+  const releaseHold = useCallback(() => {
+    if (phase !== "holding" && phase !== "ready") return;
+    clearHoldTimeout();
+    if (phase === "holding") {
+      setPhase("idle");
+      return;
+    }
+    startTimeRef.current = performance.now();
+    setElapsed(0);
+    setPhase("running");
+  }, [phase]);
+
+  const cancelHold = useCallback(() => {
+    if (phase !== "holding" && phase !== "ready") return;
+    clearHoldTimeout();
+    setPhase("idle");
+  }, [phase]);
+
+  const stopTimer = useCallback(() => {
+    if (phase !== "running") return;
+    const finalTime = Math.max(1, performance.now() - startTimeRef.current);
+    const solve: Solve = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      timeMs: finalTime,
+      penalty: "ok",
+      scramble: currentScramble,
+      date: new Date().toISOString(),
+    };
+    setSessions((previous) => ({
+      ...previous,
+      [currentSession]: [...(previous[currentSession] ?? []), solve],
+    }));
+    setElapsed(finalTime);
+    setPhase("idle");
+    nextScramble();
+  }, [currentScramble, currentSession, nextScramble, phase]);
+
+  useEffect(() => {
+    if (phase !== "running") return;
+    const update = () => setElapsed(performance.now() - startTimeRef.current);
+    update();
+    const interval = window.setInterval(update, 100);
+    return () => window.clearInterval(interval);
+  }, [phase]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (dialog) return;
+      if (phase === "running") {
+        event.preventDefault();
+        stopTimer();
+        return;
+      }
+      if (event.code !== "Space" || event.repeat) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (
+        target?.closest("input, select, textarea, button, [role='button']") &&
+        target.id !== "lcd"
+      )
+        return;
+      event.preventDefault();
+      startHold();
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (dialog || event.code !== "Space") return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (
+        target?.closest("input, select, textarea, button, [role='button']") &&
+        target.id !== "lcd"
+      )
+        return;
+      event.preventDefault();
+      releaseHold();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, [dialog, phase, releaseHold, startHold, stopTimer]);
+
+  useEffect(() => {
+    const updateLayout = () => {
+      document.documentElement.classList.toggle("m", window.innerHeight > window.innerWidth);
+      document.documentElement.classList.add("p100");
+    };
+    updateLayout();
+    window.addEventListener("resize", updateLayout);
+    return () => window.removeEventListener("resize", updateLayout);
+  }, []);
+
+  useEffect(() => () => clearHoldTimeout(), []);
+
+  const openDialog = (name: Exclude<DialogName, null>) => {
+    if (name === "export") {
+      setBackupText(JSON.stringify({ sessions, settings }, null, 2));
+      setImportError("");
+    }
+    setDialog(name);
+  };
+
+  const changeCategory = (value: string) => {
+    setCategory(value);
+    if (value === "input") {
+      const entered = window.prompt("Input Scramble(s)", currentScramble);
+      if (entered?.trim()) setScrambleState({ items: [entered.trim()], index: 0 });
+      return;
+    }
+    const nextType = value === "wca" ? "333" : value;
+    setScrambleType(nextType);
+    setScrambleState({ items: [generateScramble(nextType)], index: 0 });
+  };
+
+  const changeScrambleType = (value: string) => {
+    setScrambleType(value);
+    setCategory("wca");
+    setScrambleState({ items: [generateScramble(value)], index: 0 });
+  };
+
+  const copyScramble = async () => {
+    await navigator.clipboard.writeText(currentScramble);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1200);
+  };
+
+  const changeSession = (value: string) => {
+    if (value === "new") {
+      const next = Math.max(0, ...Object.keys(sessions).map(Number)) + 1;
+      setSessions((previous) => ({ ...previous, [`${next}`]: [] }));
+      setCurrentSession(`${next}`);
+      return;
+    }
+    if (value === "del") {
+      if (!window.confirm(`delete session [${currentSession}]?`)) return;
+      setSessions((previous) => {
+        const next = { ...previous };
+        delete next[currentSession];
+        return Object.keys(next).length > 0 ? next : { "1": [] };
+      });
+      const remaining = Object.keys(sessions)
+        .filter((name) => name !== currentSession)
+        .sort((a, b) => Number(a) - Number(b));
+      setCurrentSession(remaining[0] ?? "1");
+      return;
+    }
+    setCurrentSession(value);
+  };
+
+  const clearSession = () => {
+    if (solves.length === 0 || !window.confirm("reset all times in this session?")) return;
+    setSessions((previous) => ({ ...previous, [currentSession]: [] }));
+  };
+
+  const selectSolve = (id: string) => {
+    setSelectedSolveId(id);
+    setDialog("solve");
+  };
+
+  const updateSelectedPenalty = (penalty: Penalty) => {
+    if (!selectedSolveId) return;
+    setSessions((previous) => ({
+      ...previous,
+      [currentSession]: (previous[currentSession] ?? []).map((solve) =>
+        solve.id === selectedSolveId
+          ? { ...solve, penalty: solve.penalty === penalty ? "ok" : penalty }
+          : solve,
+      ),
+    }));
+  };
+
+  const deleteSelectedSolve = () => {
+    if (!selectedSolveId || !window.confirm("delete this time?")) return;
+    setSessions((previous) => ({
+      ...previous,
+      [currentSession]: (previous[currentSession] ?? []).filter(
+        (solve) => solve.id !== selectedSolveId,
+      ),
+    }));
+    setDialog(null);
+    setSelectedSolveId(null);
+  };
+
+  const importBackup = () => {
+    const parsed = parseBackup(backupText);
+    if (!parsed || Object.keys(parsed.sessions).length === 0) {
+      setImportError("No valid csTimer data found.");
+      return;
+    }
+    setSessions(parsed.sessions);
+    setSettings(parsed.settings);
+    setCurrentSession(Object.keys(parsed.sessions).sort((a, b) => Number(a) - Number(b))[0] ?? "1");
+    setDialog(null);
+  };
+
+  const timerPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!settings.useMouse || dialog) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    if (phase === "running") stopTimer();
+    else startHold();
+  };
+
+  const timerPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!settings.useMouse || dialog) return;
+    event.preventDefault();
+    releaseHold();
+  };
+
+  const distribution = [
+    ["< 5s", solves.filter((solve) => effectiveTime(solve) < 5000).length],
+    [
+      "5–10s",
+      solves.filter((solve) => effectiveTime(solve) >= 5000 && effectiveTime(solve) < 10000).length,
+    ],
+    [
+      "10–15s",
+      solves.filter((solve) => effectiveTime(solve) >= 10000 && effectiveTime(solve) < 15000)
+        .length,
+    ],
+    [
+      "15–20s",
+      solves.filter((solve) => effectiveTime(solve) >= 15000 && effectiveTime(solve) < 20000)
+        .length,
+    ],
+    [
+      "20–30s",
+      solves.filter((solve) => effectiveTime(solve) >= 20000 && effectiveTime(solve) < 30000)
+        .length,
+    ],
+    [
+      "> 30s",
+      solves.filter((solve) => solve.penalty !== "dnf" && effectiveTime(solve) >= 30000).length,
+    ],
+    ["DNF", solves.filter((solve) => solve.penalty === "dnf").length],
+  ] as const;
+
+  return (
+    <div id="cstimer-app" data-theme={settings.theme} className={hidePanels ? "is-timing" : ""}>
+      <table id="timer" border={0} aria-label="Rubik's cube timer">
+        <tbody>
+          <tr>
+            <td id="container" style={{ fontFamily: "lcd", fontSize: `${settings.timerSize}em` }}>
+              <div
+                id="lcd"
+                className="activetimer"
+                data-testid="timer-display"
+                data-phase={phase}
+                role="button"
+                tabIndex={0}
+                aria-label="Timer. Hold Space to start and press any key to stop."
+                onPointerDown={timerPointerDown}
+                onPointerUp={timerPointerUp}
+                onPointerCancel={cancelHold}
+              >
+                <LcdTime elapsed={elapsed} running={phase === "running"} precision={precision} />
+              </div>
+              {settings.showAverages && !hidePanels && (
+                <div id="avgstr">
+                  <span>ao5: {formatStatistic(averageOf(solves, 5), precision)}</span>
+                  <br />
+                  <span>ao12: {formatStatistic(averageOf(solves, 12), precision)}</span>
+                </div>
+              )}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div id="wndctn">
+        <div id="leftbar">
+          <NavButton
+            className="c1"
+            label="OPTION"
+            icon=""
+            ariaLabel="OPTION"
+            onClick={() => openDialog("options")}
+          />
+          <NavButton
+            className="c2"
+            label="EXPORT"
+            icon=""
+            ariaLabel="EXPORT"
+            onClick={() => openDialog("export")}
+          />
+          <NavButton
+            className="c3"
+            label={
+              <>
+                SCRA-
+                <br />
+                MBLE
+              </>
+            }
+            icon=""
+            ariaLabel="SCRAMBLE"
+            active={scrambleVisible}
+            onClick={() => setScrambleVisible((value) => !value)}
+          />
+          <div
+            id="logo"
+            className="mybutton"
+            role="button"
+            tabIndex={0}
+            aria-label="About csTimer"
+            onClick={() => openDialog("about")}
+            onKeyDown={(event) => activateOnKeyboard(event, () => openDialog("about"))}
+          >
+            <div>
+              <span>csTimer</span>
+            </div>
+          </div>
+          <NavButton
+            className="c4"
+            label={
+              <>
+                LIST
+                <br />
+                TIMES
+              </>
+            }
+            icon=""
+            ariaLabel="LIST TIMES"
+            active={statsVisible}
+            onClick={() => setStatsVisible((value) => !value)}
+          />
+          <NavButton
+            className="c5"
+            label="DONATE"
+            icon=""
+            ariaLabel="DONATE"
+            onClick={() => openDialog("donate")}
+          />
+          <NavButton
+            className="c6"
+            label="TOOLS"
+            icon=""
+            ariaLabel="TOOLS"
+            active={toolsVisible}
+            onClick={() => setToolsVisible((value) => !value)}
+          />
+        </div>
+
+        {scrambleVisible && (
+          <div
+            id="scrambleDiv"
+            className="mywindow"
+            style={{ fontFamily: "monospace", textAlign: "center" }}
+          >
+            <span
+              className="chide"
+              role="button"
+              tabIndex={0}
+              aria-label="Hide scramble"
+              onClick={() => setScrambleVisible(false)}
+              onKeyDown={(event) => activateOnKeyboard(event, () => setScrambleVisible(false))}
+            />
+            <div className="title">
+              <span className="scramble-controls">
+                <select
+                  aria-label="Scramble category"
+                  value={category}
+                  onChange={(event) => changeCategory(event.target.value)}
+                >
+                  {CATEGORY_OPTIONS.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>{" "}
+                <select
+                  aria-label="Scramble type"
+                  value={scrambleType}
+                  onChange={(event) => changeScrambleType(event.target.value)}
+                >
+                  {SCRAMBLE_TYPES.map((type) => (
+                    <option key={type.value} value={type.value}>
+                      {type.label}
+                    </option>
+                  ))}
+                </select>{" "}
+                <input
+                  type="button"
+                  className="icon"
+                  value=""
+                  aria-label="Scramble options"
+                  onClick={() => openDialog("options")}
+                />
+              </span>{" "}
+              <span className="scramble-navigation">
+                <span
+                  className="click"
+                  role="button"
+                  tabIndex={0}
+                  onClick={previousScramble}
+                  onKeyDown={(event) => activateOnKeyboard(event, previousScramble)}
+                >
+                  last
+                </span>
+                /
+                <span
+                  className="click"
+                  role="button"
+                  tabIndex={0}
+                  onClick={nextScramble}
+                  onKeyDown={(event) => activateOnKeyboard(event, nextScramble)}
+                >
+                  next
+                </span>{" "}
+                scramble
+              </span>
+            </div>
+            <div
+              id="scrambleTxt"
+              className="noselect"
+              role="button"
+              tabIndex={0}
+              title={copied ? "Copied!" : "Copy scramble"}
+              style={{ fontSize: `${settings.scrambleSize}em`, cursor: "copy" }}
+              onClick={copyScramble}
+              onKeyDown={(event) => activateOnKeyboard(event, () => void copyScramble())}
+            >
+              <div className="scramble-inner">{currentScramble}</div>
+            </div>
+          </div>
+        )}
+
+        {statsVisible && (
+          <StatsPanel
+            solves={solves}
+            sessionName={currentSession}
+            sessionNames={Object.keys(sessions)}
+            precision={precision}
+            onSessionChange={changeSession}
+            onClear={clearSession}
+            onHide={() => setStatsVisible(false)}
+            onSelectSolve={selectSolve}
+          />
+        )}
+
+        {toolsVisible && (
+          <div id="toolsDiv" className="mywindow">
+            <span
+              className="chide"
+              role="button"
+              tabIndex={0}
+              aria-label="Hide tools"
+              onClick={() => setToolsVisible(false)}
+              onKeyDown={(event) => activateOnKeyboard(event, () => setToolsVisible(false))}
+            />
+            <div className="tools-content">
+              <span>Function</span>
+              <select
+                aria-label="Tool function"
+                value={toolFunction}
+                onChange={(event) => setToolFunction(event.target.value)}
+              >
+                <option value="scrgen">Scramble Generator</option>
+                <option value="distribution">time distribution</option>
+              </select>
+              {toolFunction === "scrgen" ? (
+                <div className="tool-generator">
+                  <label>
+                    Number of scrambles{" "}
+                    <input
+                      type="number"
+                      min={1}
+                      max={50}
+                      value={toolCount}
+                      onChange={(event) =>
+                        setToolCount(Math.max(1, Math.min(50, Number(event.target.value) || 1)))
+                      }
+                    />
+                  </label>
+                  <input
+                    type="button"
+                    className="buttonOK"
+                    value="Generate Scrambles!"
+                    onClick={() =>
+                      setToolScrambles(
+                        Array.from({ length: toolCount }, () => generateScramble(scrambleType)),
+                      )
+                    }
+                  />
+                  <textarea
+                    aria-label="Generated scrambles"
+                    readOnly
+                    rows={6}
+                    value={toolScrambles.join("\n")}
+                  />
+                </div>
+              ) : (
+                <table className="table distribution-table">
+                  <tbody>
+                    <tr>
+                      <th>time</th>
+                      <th>solves</th>
+                    </tr>
+                    {distribution.map(([label, count]) => (
+                      <tr key={label}>
+                        <td>{label}</td>
+                        <td>{count}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {dialog === "options" && (
+        <Dialog
+          title="OPTION"
+          className="dialogoption"
+          onClose={() => setDialog(null)}
+          buttons={
+            <>
+              <input
+                type="button"
+                className="buttonOK"
+                value="OK"
+                onClick={() => setDialog(null)}
+              />
+              <input
+                type="button"
+                className="buttonOK"
+                value="Reset"
+                onClick={() => setSettings(DEFAULT_SETTINGS)}
+              />
+              <input
+                type="button"
+                className="buttonOK"
+                value="EXPORT"
+                onClick={() => openDialog("export")}
+              />
+            </>
+          }
+        >
+          <section className="option-section">
+            <h2>🌐 Global</h2>
+            <OptionCheck
+              label="Hide all elements when timing"
+              checked={settings.hideWhenTiming}
+              onChange={(checked) =>
+                setSettings((value) => ({ ...value, hideWhenTiming: checked }))
+              }
+            />
+            <OptionCheck
+              label="Use mouse timer"
+              checked={settings.useMouse}
+              onChange={(checked) => setSettings((value) => ({ ...value, useMouse: checked }))}
+            />
+            <OptionCheck
+              label="show average label"
+              checked={settings.showAverages}
+              onChange={(checked) => setSettings((value) => ({ ...value, showAverages: checked }))}
+            />
+          </section>
+          <section className="option-section">
+            <h2>🖥 Display</h2>
+            <OptionCheck
+              label="Use milliseconds"
+              checked={settings.useMilliseconds}
+              onChange={(checked) =>
+                setSettings((value) => ({ ...value, useMilliseconds: checked }))
+              }
+            />
+            <label className="option-row">
+              Timer size:{" "}
+              <select
+                value={settings.timerSize}
+                onChange={(event) =>
+                  setSettings((value) => ({ ...value, timerSize: Number(event.target.value) }))
+                }
+              >
+                <option value={16}>Small</option>
+                <option value={20}>Normal</option>
+                <option value={24}>Large</option>
+              </select>
+            </label>
+            <label className="option-row">
+              Scramble size:{" "}
+              <select
+                value={settings.scrambleSize}
+                onChange={(event) =>
+                  setSettings((value) => ({ ...value, scrambleSize: Number(event.target.value) }))
+                }
+              >
+                <option value={1.6}>Small</option>
+                <option value={2.14286}>Normal</option>
+                <option value={3}>Large</option>
+              </select>
+            </label>
+            <label className="option-row">
+              Select color theme:{" "}
+              <select
+                value={settings.theme}
+                onChange={(event) =>
+                  setSettings((value) => ({
+                    ...value,
+                    theme: event.target.value as TimerSettings["theme"],
+                  }))
+                }
+              >
+                <option value="default">csTimer</option>
+                <option value="dark">Dark</option>
+                <option value="blue">Blue</option>
+              </select>
+            </label>
+          </section>
+          <section className="option-section">
+            <h2>⏱ Timer</h2>
+            <p>
+              Hold the space bar for 0.3 seconds. Release when the timer turns green. Press any key
+              to stop.
+            </p>
+          </section>
+        </Dialog>
+      )}
+
+      {dialog === "export" && (
+        <Dialog
+          title="Data Import/Export"
+          className="dialogexport"
+          onClose={() => setDialog(null)}
+          buttons={
+            <>
+              <input
+                type="button"
+                className="buttonOK"
+                value="OK"
+                onClick={() => setDialog(null)}
+              />
+              <input
+                type="button"
+                className="buttonOK"
+                value="Copy"
+                onClick={() => void navigator.clipboard.writeText(backupText)}
+              />
+              <input type="button" className="buttonOK" value="Import" onClick={importBackup} />
+            </>
+          }
+        >
+          <label className="export-label" htmlFor="backup-code">
+            Save this code, or type the saved code to import
+          </label>
+          <textarea
+            id="backup-code"
+            value={backupText}
+            onChange={(event) => setBackupText(event.target.value)}
+            spellCheck={false}
+          />
+          {importError && (
+            <p role="alert" className="import-error">
+              {importError}
+            </p>
+          )}
+        </Dialog>
+      )}
+
+      {dialog === "about" && (
+        <Dialog
+          title="csTimer"
+          className="dialoglogo"
+          onClose={() => setDialog(null)}
+          buttons={
+            <input type="button" className="buttonOK" value="OK" onClick={() => setDialog(null)} />
+          }
+        >
+          <h2>csTimer version 2026.11.01</h2>
+          <p>Professional Speedcubing/Training Timer</p>
+          <h3>Basic functions</h3>
+          <ul>
+            <li>Hold Space to ready the timer, release to start, and press any key to stop.</li>
+            <li>Click last/next scramble to navigate generated scrambles.</li>
+            <li>Click a recorded time to set +2, DNF, or delete it.</li>
+          </ul>
+          <p>
+            <a className="click" href="https://cstimer.net/" target="_blank" rel="noreferrer">
+              Original csTimer website
+            </a>
+          </p>
+        </Dialog>
+      )}
+
+      {dialog === "donate" && (
+        <Dialog
+          title="DONATE"
+          className="dialogdonate"
+          onClose={() => setDialog(null)}
+          buttons={
+            <input type="button" className="buttonOK" value="OK" onClick={() => setDialog(null)} />
+          }
+        >
+          <h2>Support the original csTimer project</h2>
+          <p>Visit the original website to support its development.</p>
+          <p>
+            <a className="click" href="https://cstimer.net/" target="_blank" rel="noreferrer">
+              Open csTimer
+            </a>
+          </p>
+        </Dialog>
+      )}
+
+      {dialog === "solve" && selectedSolve && (
+        <Dialog
+          title={solveDisplayTime(selectedSolve, precision)}
+          className="dialogcfm"
+          onClose={() => setDialog(null)}
+          buttons={
+            <>
+              <input
+                type="button"
+                className="buttonOK"
+                value="OK"
+                onClick={() => setDialog(null)}
+              />
+              <input
+                type="button"
+                className="buttonOK"
+                value="+2"
+                onClick={() => updateSelectedPenalty("plus2")}
+              />
+              <input
+                type="button"
+                className="buttonOK"
+                value="DNF"
+                onClick={() => updateSelectedPenalty("dnf")}
+              />
+              <input
+                type="button"
+                className="buttonOK"
+                value="Delete"
+                onClick={deleteSelectedSolve}
+              />
+            </>
+          }
+        >
+          <dl className="solve-details">
+            <dt>Time</dt>
+            <dd>{solveDisplayTime(selectedSolve, precision)}</dd>
+            <dt>Scramble</dt>
+            <dd>{selectedSolve.scramble}</dd>
+            <dt>Date</dt>
+            <dd>{new Date(selectedSolve.date).toLocaleString()}</dd>
+          </dl>
+        </Dialog>
+      )}
+    </div>
+  );
+}

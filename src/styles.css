@@ -154,3 +154,400 @@
     color: var(--color-foreground);
   }
 }
+
+/* csTimer's original stylesheet supplies its LCD, icon and logo fonts. These
+   local theme values mirror the measured default palette and panel behavior. */
+#cstimer-app {
+  --cs-bg: oklch(0.974734 0.068521 122.649);
+  --cs-fg: oklch(0 0 0);
+  --cs-panel: oklch(0.925738 0.037793 17.855);
+  --cs-enabled: oklch(0.854602 0.078961 18.827);
+  --cs-border: oklch(0.821451 0.039088 17.976);
+  --cs-left-border: oklch(0.871861 0.07019 122.826);
+  --cs-input: oklch(0.962568 0.018456 17.478);
+  --cs-disabled: oklch(0.873972 0.038409 17.911);
+  --cs-logo: oklch(0.967983 0.211006 109.769);
+  --cs-logo-bg: oklch(0 0 0);
+  --cs-link: oklch(0.452014 0.313214 264.052);
+  --cs-holding: oklch(0.628257 0.257683 29.234);
+  --cs-ready: oklch(0.77767 0.264621 142.495);
+  --cs-overlay: oklch(0 0 0 / 0.267);
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  color: var(--cs-fg);
+  background-color: var(--cs-bg);
+  font-family: Arial, sans-serif;
+  line-height: normal;
+}
+
+#cstimer-app[data-theme="dark"] {
+  --cs-bg: oklch(0 0 0);
+  --cs-fg: oklch(1 0 0);
+  --cs-panel: oklch(0.386654 0 89.876);
+  --cs-enabled: oklch(0.510278 0 89.876);
+  --cs-border: oklch(0.510278 0 89.876);
+  --cs-left-border: oklch(0.386654 0 89.876);
+  --cs-input: oklch(0.386654 0 89.876);
+  --cs-disabled: oklch(0.3 0 89.876);
+  --cs-logo: oklch(1 0 0);
+  --cs-logo-bg: oklch(0 0 0);
+  --cs-link: oklch(0.935047 0.178106 103.448);
+}
+
+#cstimer-app[data-theme="blue"] {
+  --cs-bg: oklch(0.649377 0.145671 238.737);
+  --cs-fg: oklch(1 0 0);
+  --cs-panel: oklch(0.498012 0.133656 247.874);
+  --cs-enabled: oklch(0.718689 0.191716 49.379);
+  --cs-border: oklch(0.498012 0.133656 247.874);
+  --cs-left-border: oklch(0.498012 0.133656 247.874);
+  --cs-input: oklch(0.649377 0.145671 238.737);
+  --cs-disabled: oklch(0.498012 0.133656 247.874);
+  --cs-logo: oklch(1 0 0);
+  --cs-logo-bg: oklch(0 0 0);
+  --cs-link: oklch(1 0 0);
+}
+
+#cstimer-app #leftbar {
+  color: var(--cs-fg);
+  background-color: var(--cs-bg);
+  border-color: var(--cs-left-border);
+}
+
+#cstimer-app .mywindow,
+#cstimer-app .popup,
+#cstimer-app .dialog,
+#cstimer-app .table,
+#cstimer-app .table td,
+#cstimer-app .table th {
+  color: var(--cs-fg);
+  border-color: var(--cs-border);
+}
+
+#cstimer-app .mywindow,
+#cstimer-app .popup,
+#cstimer-app .dialog {
+  background-color: var(--cs-panel);
+}
+
+#cstimer-app .mybutton,
+#cstimer-app .tab,
+#cstimer-app .cntbar {
+  border-color: var(--cs-border);
+}
+
+#cstimer-app .mybutton.enable,
+#cstimer-app .tab.enable,
+#cstimer-app .selected {
+  background-color: var(--cs-enabled);
+}
+
+#cstimer-app #logo {
+  color: var(--cs-logo);
+  background-color: var(--cs-logo-bg);
+  border-color: var(--cs-logo);
+}
+
+#cstimer-app .click,
+#cstimer-app .table-sort,
+#cstimer-app a {
+  color: var(--cs-link);
+  cursor: pointer;
+}
+
+#cstimer-app select,
+#cstimer-app input[type="button"],
+#cstimer-app input[type="text"],
+#cstimer-app input[type="number"] {
+  color: var(--cs-fg);
+  background: var(--cs-input);
+  border: 1px solid var(--cs-border);
+}
+
+#cstimer-app input:disabled {
+  background: var(--cs-disabled);
+}
+
+#cstimer-app input[type="checkbox"] {
+  accent-color: var(--cs-enabled);
+}
+
+#cstimer-app #timer {
+  transition: padding 120ms ease;
+}
+
+#cstimer-app #lcd {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--cs-fg);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  white-space: nowrap;
+}
+
+#cstimer-app #lcd:focus-visible {
+  outline: 0;
+}
+
+#cstimer-app #lcd[data-phase="holding"] {
+  color: var(--cs-holding);
+}
+
+#cstimer-app #lcd[data-phase="ready"] {
+  color: var(--cs-ready);
+}
+
+#cstimer-app .lcd-fraction {
+  font-size: 0.75em;
+}
+
+#cstimer-app #avgstr > span {
+  cursor: pointer;
+}
+
+#cstimer-app #scrambleTxt {
+  text-wrap: balance;
+}
+
+#cstimer-app .scramble-inner {
+  font-size: 0.95em;
+  white-space: pre-wrap;
+}
+
+#cstimer-app .scramble-controls,
+#cstimer-app .scramble-navigation {
+  white-space: nowrap;
+}
+
+#cstimer-app #stats {
+  display: flex;
+  flex-direction: column;
+}
+
+#cstimer-app #stats .session-row {
+  flex: none;
+  white-space: nowrap;
+}
+
+#cstimer-app #stats .statc {
+  flex: none;
+}
+
+#cstimer-app #stats .stattl {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+#cstimer-app #stats .myscroll {
+  height: 100%;
+}
+
+#cstimer-app #stats .session-summary {
+  font-size: 1.2em;
+}
+
+#cstimer-app #stats .time-label {
+  padding: 0;
+}
+
+#cstimer-app .table-sort {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+}
+
+#cstimer-app .solve-row {
+  cursor: pointer;
+}
+
+#cstimer-app #toolsDiv {
+  max-width: 65%;
+  max-height: 70%;
+  overflow: auto;
+  text-align: left;
+}
+
+#cstimer-app .tools-content {
+  min-width: 15em;
+  padding: 0.5em;
+}
+
+#cstimer-app .tool-generator {
+  display: grid;
+  gap: 0.5em;
+  margin-top: 0.6em;
+}
+
+#cstimer-app .tool-generator input[type="number"] {
+  width: 4em;
+}
+
+#cstimer-app .tool-generator textarea {
+  width: 100%;
+  min-height: 7em;
+}
+
+#cstimer-app .distribution-table {
+  width: 100%;
+  margin-top: 0.5em;
+}
+
+#cstimer-app.is-timing #wndctn {
+  display: none;
+}
+
+#cstimer-app.is-timing #timer {
+  padding: 0;
+}
+
+#cstimer-app #gray {
+  display: block;
+  background-color: var(--cs-overlay);
+}
+
+#cstimer-app .dialog.is-open {
+  display: block;
+}
+
+#cstimer-app .dialog-title-row,
+#cstimer-app .dialog-button-row {
+  height: 0;
+}
+
+#cstimer-app .dialog-value-row {
+  height: 100%;
+}
+
+#cstimer-app .dialog-value-row > td {
+  position: relative;
+}
+
+#cstimer-app .dialog-scroll {
+  padding: 0.6em 1.2em;
+  overflow: auto;
+  text-align: left;
+}
+
+#cstimer-app .dialog .button {
+  white-space: nowrap;
+  text-align: center;
+}
+
+#cstimer-app .dialog .buttonOK {
+  min-width: 3em;
+}
+
+#cstimer-app .option-section {
+  margin-bottom: 0.8em;
+}
+
+#cstimer-app .option-section h2 {
+  margin: 0 0 0.25em;
+  padding: 0.25em 0.6em;
+  border-radius: 1em;
+  background: var(--cs-enabled);
+  font-size: 1.2em;
+}
+
+#cstimer-app .option-row {
+  display: block;
+  padding: 0.22em 0.3em;
+}
+
+#cstimer-app .option-row:nth-child(even) {
+  background: color-mix(in oklch, var(--cs-border) 25%, transparent);
+}
+
+#cstimer-app .option-row input[type="checkbox"] {
+  margin-right: 0.25em;
+}
+
+#cstimer-app .help-link {
+  margin-left: 0.25em;
+  color: var(--cs-link);
+}
+
+#cstimer-app .export-label {
+  display: block;
+  margin-bottom: 0.5em;
+  text-align: center;
+}
+
+#cstimer-app #backup-code {
+  width: 100%;
+  height: calc(100% - 3em);
+  min-height: 8em;
+}
+
+#cstimer-app .import-error {
+  color: var(--cs-holding);
+  text-align: center;
+}
+
+#cstimer-app .solve-details {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.5em 1em;
+}
+
+#cstimer-app .solve-details dt {
+  font-weight: 700;
+}
+
+#cstimer-app .solve-details dd {
+  overflow-wrap: anywhere;
+}
+
+html.m #cstimer-app #timer {
+  padding-bottom: 11.8vw;
+}
+
+html.m #cstimer-app.is-timing #timer {
+  padding-bottom: 0;
+}
+
+html.m #cstimer-app #stats {
+  display: block;
+  max-height: 42vh;
+  overflow: auto;
+}
+
+html.m #cstimer-app #stats .stattl,
+html.m #cstimer-app #stats .myscroll {
+  height: auto;
+  overflow: visible;
+}
+
+html.m #cstimer-app #toolsDiv {
+  right: 0;
+  left: 0;
+  max-width: 100%;
+  max-height: 42%;
+}
+
+html.m #cstimer-app .dialog-scroll {
+  padding: 0.5em 0.7em;
+}
+
+@media (max-width: 640px) {
+  #cstimer-app .scramble-controls,
+  #cstimer-app .scramble-navigation {
+    white-space: normal;
+  }
+
+  #cstimer-app .dialog .buttonOK {
+    margin-right: 1%;
+    margin-left: 1%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #cstimer-app #timer {
+    transition: none;
+  }
+}
