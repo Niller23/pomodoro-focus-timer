@@ -28,8 +28,53 @@ import {
 } from "@/lib/cstimer";
 
 type TimerPhase = "idle" | "holding" | "ready" | "running";
-type DialogName = "options" | "export" | "about" | "donate" | "solve" | null;
+type DialogName = "guide" | "options" | "export" | "about" | "donate" | "solve" | null;
 type SortColumn = "index" | "time" | "ao5" | "ao12";
+
+const GUIDE_STORAGE_KEY = "cstimer.quick-start.completed";
+const GUIDE_STEPS = [
+  {
+    title: "Time your first solve",
+    visual: "HOLD SPACE → RELEASE",
+    description: "The large display is your timer. It works with a keyboard, mouse, or touch.",
+    points: [
+      "Hold Space for 0.3 seconds until the timer turns green.",
+      "Release Space and solve the cube.",
+      "Press any key to stop and save your time.",
+    ],
+  },
+  {
+    title: "Prepare your scramble",
+    visual: "R U R′ U′",
+    description:
+      "Use the scramble above the timer to put your cube into a random starting position.",
+    points: [
+      "Choose your puzzle from the scramble selectors.",
+      "Click last or next to move between scrambles.",
+      "Click the scramble itself to copy it.",
+    ],
+  },
+  {
+    title: "Review your results",
+    visual: "ao5  12.34",
+    description: "Every completed solve appears in the times list with your current averages.",
+    points: [
+      "Click any time to add +2, mark it DNF, or delete it.",
+      "Use ao5 and ao12 to track your recent performance.",
+      "Click the column headings to sort your times.",
+    ],
+  },
+  {
+    title: "Make csTimer yours",
+    visual: "SESSION 1",
+    description: "Keep different practice sessions apart and adjust the timer to suit you.",
+    points: [
+      "Use the Session selector to create or switch sessions.",
+      "Open OPTION to change the display, theme, and timer behavior.",
+      "Use EXPORT to back up or restore your times.",
+    ],
+  },
+] as const;
 
 const CATEGORY_OPTIONS = [
   ["wca", "WCA"],
@@ -352,6 +397,7 @@ export default function CsTimerApp() {
   const [toolFunction, setToolFunction] = useState("scrgen");
   const [toolCount, setToolCount] = useState(5);
   const [toolScrambles, setToolScrambles] = useState<string[]>([]);
+  const [guideStep, setGuideStep] = useState(0);
   const startTimeRef = useRef(0);
   const holdTimeoutRef = useRef<number | null>(null);
 
@@ -359,6 +405,7 @@ export default function CsTimerApp() {
   const currentScramble = scrambleState.items[scrambleState.index] ?? INITIAL_SCRAMBLE;
   const precision = settings.useMilliseconds ? 3 : 2;
   const selectedSolve = solves.find((solve) => solve.id === selectedSolveId) ?? null;
+  const currentGuideStep = GUIDE_STEPS[guideStep] ?? GUIDE_STEPS[0]!;
   const hidePanels = phase === "running" && settings.hideWhenTiming;
 
   const nextScramble = useCallback(() => {
@@ -489,12 +536,36 @@ export default function CsTimerApp() {
 
   useEffect(() => () => clearHoldTimeout(), []);
 
+  useEffect(() => {
+    let guideCompleted = false;
+    try {
+      guideCompleted = window.localStorage.getItem(GUIDE_STORAGE_KEY) === "completed";
+    } catch {
+      // If storage is unavailable, the guide simply appears again on the next visit.
+    }
+    if (!guideCompleted) setDialog("guide");
+  }, []);
+
   const openDialog = (name: Exclude<DialogName, null>) => {
     if (name === "export") {
       setBackupText(JSON.stringify({ sessions, settings }, null, 2));
       setImportError("");
     }
     setDialog(name);
+  };
+
+  const openGuide = () => {
+    setGuideStep(0);
+    setDialog("guide");
+  };
+
+  const closeGuide = () => {
+    try {
+      window.localStorage.setItem(GUIDE_STORAGE_KEY, "completed");
+    } catch {
+      // Closing the guide still works when browser storage is unavailable.
+    }
+    setDialog(null);
   };
 
   const changeCategory = (value: string) => {
@@ -907,6 +978,69 @@ export default function CsTimerApp() {
         )}
       </div>
 
+      {dialog === "guide" && (
+        <Dialog
+          title="Welcome to csTimer"
+          className="dialogoption guide-dialog"
+          onClose={closeGuide}
+          buttons={
+            <div className="guide-actions">
+              <input type="button" className="buttonOK" value="Skip guide" onClick={closeGuide} />
+              <div className="guide-step-actions">
+                <input
+                  type="button"
+                  className="buttonOK"
+                  value="Back"
+                  disabled={guideStep === 0}
+                  onClick={() => setGuideStep((step) => Math.max(0, step - 1))}
+                />
+                <input
+                  type="button"
+                  className="buttonOK"
+                  value={guideStep === GUIDE_STEPS.length - 1 ? "Start timing" : "Next"}
+                  onClick={() => {
+                    if (guideStep === GUIDE_STEPS.length - 1) closeGuide();
+                    else setGuideStep((step) => Math.min(GUIDE_STEPS.length - 1, step + 1));
+                  }}
+                />
+              </div>
+            </div>
+          }
+        >
+          <div className="guide-content">
+            <div className="guide-step-meta">
+              <span>QUICK START</span>
+              <span>
+                {guideStep + 1} / {GUIDE_STEPS.length}
+              </span>
+            </div>
+            <div className="guide-visual" aria-hidden="true">
+              {currentGuideStep.visual}
+            </div>
+            <h2>{currentGuideStep.title}</h2>
+            <p>{currentGuideStep.description}</p>
+            <ul className="guide-points">
+              {currentGuideStep.points.map((point) => (
+                <li key={point}>{point}</li>
+              ))}
+            </ul>
+            <div
+              className="guide-progress"
+              role="img"
+              aria-label={`Guide step ${guideStep + 1} of ${GUIDE_STEPS.length}`}
+            >
+              {GUIDE_STEPS.map((step, index) => (
+                <span
+                  key={step.title}
+                  className={`guide-dot${index === guideStep ? " active" : ""}`}
+                  aria-hidden="true"
+                />
+              ))}
+            </div>
+          </div>
+        </Dialog>
+      )}
+
       {dialog === "options" && (
         <Dialog
           title="OPTION"
@@ -1063,7 +1197,15 @@ export default function CsTimerApp() {
           className="dialoglogo"
           onClose={() => setDialog(null)}
           buttons={
-            <input type="button" className="buttonOK" value="OK" onClick={() => setDialog(null)} />
+            <>
+              <input
+                type="button"
+                className="buttonOK"
+                value="OK"
+                onClick={() => setDialog(null)}
+              />
+              <input type="button" className="buttonOK" value="Quick start" onClick={openGuide} />
+            </>
           }
         >
           <h2>csTimer version 2026.11.01</h2>

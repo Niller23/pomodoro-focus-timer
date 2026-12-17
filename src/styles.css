@@ -503,6 +503,84 @@
   overflow-wrap: anywhere;
 }
 
+#cstimer-app .guide-content {
+  max-width: 34em;
+  margin: 0 auto;
+}
+
+#cstimer-app .guide-step-meta {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 0.6em;
+  color: var(--cs-fg);
+  font-size: 0.85em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+#cstimer-app .guide-visual {
+  display: flex;
+  min-height: 4.5em;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 1em;
+  padding: 0.8em;
+  border: 1px solid var(--cs-border);
+  border-radius: 0.35em;
+  background: var(--cs-input);
+  font-family: "lcd", monospace;
+  font-size: 1.8em;
+  text-align: center;
+}
+
+#cstimer-app .guide-content h2 {
+  margin: 0 0 0.35em;
+  font-size: 1.55em;
+}
+
+#cstimer-app .guide-content p {
+  margin: 0.5em 0;
+}
+
+#cstimer-app .guide-points {
+  margin: 0.8em 0;
+  padding-left: 1.4em;
+}
+
+#cstimer-app .guide-points li {
+  margin: 0.4em 0;
+}
+
+#cstimer-app .guide-progress {
+  display: flex;
+  justify-content: center;
+  gap: 0.45em;
+  margin-top: 1.2em;
+}
+
+#cstimer-app .guide-dot {
+  width: 0.65em;
+  height: 0.65em;
+  border: 1px solid var(--cs-border);
+  border-radius: 50%;
+  background: var(--cs-input);
+}
+
+#cstimer-app .guide-dot.active {
+  background: var(--cs-ready);
+}
+
+#cstimer-app .guide-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+}
+
+#cstimer-app .guide-step-actions {
+  white-space: nowrap;
+}
+
 html.m #cstimer-app #timer {
   padding-bottom: 11.8vw;
 }
