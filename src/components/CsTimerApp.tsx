@@ -11,6 +11,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { Grid3x3, HeartHandshake, List, Settings, Upload, Wrench } from "lucide-react";
+
 import {
   DEFAULT_SETTINGS,
   INITIAL_SCRAMBLE,
@@ -124,7 +126,7 @@ function Term({ name, below = false }: { name: GlossaryKey; below?: boolean }) {
 interface NavButtonProps {
   className: string;
   label: ReactNode;
-  icon: string;
+  icon: ReactNode;
   ariaLabel: string;
   hint: string;
   active?: boolean;
@@ -142,7 +144,7 @@ function NavButton({
 }: NavButtonProps) {
   return (
     <div
-      className={`mybutton ${className}${active ? " enable" : ""}`}
+      className={`mybutton nav-labeled ${className}${active ? " enable" : ""}`}
       role="button"
       tabIndex={0}
       aria-label={ariaLabel}
@@ -151,10 +153,10 @@ function NavButton({
       onKeyDown={(event) => activateOnKeyboard(event, onClick)}
     >
       <div>
-        <span>{label}</span>
-        <span className="icon" aria-hidden="true">
+        <span className="nav-icon" aria-hidden="true">
           {icon}
         </span>
+        <span className="nav-label">{label}</span>
       </div>
     </div>
   );
@@ -1139,7 +1141,7 @@ export default function CsTimerApp() {
                 VENÍ
               </>
             }
-            icon=""
+            icon={<Settings size={26} />}
             ariaLabel="Nastavení"
             hint="Nastavení – vzhled, velikost času, ovládání časovače"
             onClick={() => openDialog("options")}
@@ -1147,7 +1149,7 @@ export default function CsTimerApp() {
           <NavButton
             className="c2"
             label="ZÁLOHA"
-            icon=""
+            icon={<Upload size={26} />}
             ariaLabel="Záloha dat"
             hint="Záloha dat – export a import časů a nastavení"
             onClick={() => openDialog("export")}
@@ -1161,7 +1163,7 @@ export default function CsTimerApp() {
                 CHÁNÍ
               </>
             }
-            icon=""
+            icon={<Grid3x3 size={26} />}
             ariaLabel="Zamíchání"
             hint="Zobrazit nebo skrýt panel se zamícháním"
             active={scrambleVisible}
@@ -1194,7 +1196,7 @@ export default function CsTimerApp() {
                 ČASŮ
               </>
             }
-            icon=""
+            icon={<List size={26} />}
             ariaLabel="Seznam časů"
             hint="Zobrazit nebo skrýt seznam časů a statistiky"
             active={statsVisible}
@@ -1203,7 +1205,7 @@ export default function CsTimerApp() {
           <NavButton
             className="c5"
             label="PODPOŘIT"
-            icon=""
+            icon={<HeartHandshake size={26} />}
             ariaLabel="Podpořit projekt"
             hint="Podpořit původní projekt csTimer"
             onClick={() => openDialog("donate")}
@@ -1211,7 +1213,7 @@ export default function CsTimerApp() {
           <NavButton
             className="c6"
             label="NÁSTROJE"
-            icon=""
+            icon={<Wrench size={26} />}
             ariaLabel="Nástroje"
             hint="Nástroje – generátor zamíchání a rozložení časů"
             active={toolsVisible}
@@ -1252,14 +1254,15 @@ export default function CsTimerApp() {
                     </option>
                   ))}
                 </select>{" "}
-                <input
+                <button
                   type="button"
-                  className="icon"
-                  value=""
+                  className="scramble-settings"
                   aria-label="Nastavení zamíchání"
                   title="Nastavení zamíchání"
                   onClick={openScrambleOptions}
-                />
+                >
+                  <Settings size={14} aria-hidden="true" />
+                </button>
               </span>{" "}
               <span className="scramble-navigation">
                 <span
