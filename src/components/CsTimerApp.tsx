@@ -98,26 +98,40 @@ function Tip({
   text,
   children,
   below = false,
+  alignRight = false,
 }: {
   text: string;
   children: ReactNode;
   below?: boolean;
+  alignRight?: boolean;
 }) {
   const id = useId();
   return (
     <span className="cs-tip" tabIndex={0} aria-describedby={id}>
       {children}
-      <span id={id} role="tooltip" className={`cs-tip-bubble${below ? " is-below" : ""}`}>
+      <span
+        id={id}
+        role="tooltip"
+        className={`cs-tip-bubble${below ? " is-below" : ""}${alignRight ? " is-right" : ""}`}
+      >
         {text}
       </span>
     </span>
   );
 }
 
-function Term({ name, below = false }: { name: GlossaryKey; below?: boolean }) {
+function Term({
+  name,
+  below = false,
+  alignRight = false,
+}: {
+  name: GlossaryKey;
+  below?: boolean;
+  alignRight?: boolean;
+}) {
   const entry = GLOSSARY[name];
   return (
-    <Tip text={entry.explanation} below={below}>
+    <Tip text={entry.explanation} below={below} alignRight={alignRight}>
       {entry.term}
     </Tip>
   );
@@ -332,7 +346,7 @@ function StatsPanel({
               <th />
               <th>aktuální</th>
               <th>
-                <Term name="best" below />
+                <Term name="best" below alignRight />
               </th>
             </tr>
             <tr>
@@ -396,7 +410,7 @@ function StatsPanel({
                     title="Řadit podle ao12"
                     onClick={() => sortBy("ao12")}
                   >
-                    <Term name="ao12" below />
+                    <Term name="ao12" below alignRight />
                   </button>
                 </th>
               </tr>

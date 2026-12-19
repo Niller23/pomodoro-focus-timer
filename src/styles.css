@@ -718,8 +718,8 @@ html.m #cstimer-app .dialog-scroll {
 }
 
 #cstimer-app .tour-buttons .tour-primary {
-  border-color: var(--cs-enabled);
-  background: var(--cs-enabled);
+  border-color: oklch(0.45 0.16 255);
+  background: oklch(0.45 0.16 255);
   color: oklch(1 0 0);
 }
 
@@ -754,7 +754,7 @@ html.m #cstimer-app .dialog-scroll {
   padding: 4px 10px;
   border: 0;
   border-radius: 6px;
-  background: var(--cs-enabled);
+  background: oklch(0.62 0.17 255);
   color: oklch(1 0 0);
   font-weight: 700;
   cursor: pointer;
@@ -883,4 +883,47 @@ html.m #cstimer-app .dialog-scroll {
 
 #cstimer-app .dialog.dialog-welcome .button {
   padding: 0.6em 0;
+}
+
+#cstimer-app .dialog.dialog-welcome .value,
+#cstimer-app .dialog.dialog-welcome .dialog-scroll {
+  position: static !important;
+  height: auto !important;
+}
+
+#cstimer-app .dialog h2 {
+  margin: 0.2em 0 0.3em;
+  font-size: 1.15em;
+  font-weight: 700;
+}
+
+#cstimer-app .help-steps {
+  padding-left: 1.6em;
+  list-style: decimal outside;
+}
+
+#cstimer-app .cs-tip-bubble.is-below {
+  left: 0;
+  max-width: 9.5rem;
+  transform: none;
+}
+
+#cstimer-app .cs-tip-bubble.is-right {
+  right: 0;
+  left: auto;
+}
+
+/* The stats panel is narrow and clips its contents, so its bubbles are centred and narrower. */
+#cstimer-app #stats .cs-tip-bubble.is-below {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: 8rem;
+  max-width: 8rem;
+}
+
+/* The large time display must not cover the averages, or their bubbles cannot be hovered. */
+#cstimer-app #avgstr {
+  position: relative;
+  z-index: 2;
 }
