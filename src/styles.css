@@ -551,3 +551,270 @@ html.m #cstimer-app .dialog-scroll {
     transition: none;
   }
 }
+
+/* ---- Usability improvements from the heuristic evaluation (doporučení 1–5) ---- */
+
+/* 1 + 2: explanation bubbles for abbreviations and controls */
+#cstimer-app .cs-tip {
+  position: relative;
+  border-bottom: 1px dotted currentColor;
+  cursor: help;
+}
+
+#cstimer-app .cs-tip:focus-visible {
+  outline: 2px solid var(--cs-enabled);
+  outline-offset: 2px;
+}
+
+#cstimer-app .cs-tip-bubble {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  z-index: 3000;
+  width: max-content;
+  max-width: 16rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 6px;
+  background: oklch(0.22 0.02 260);
+  color: oklch(0.98 0 0);
+  font-family: system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+  box-shadow: 0 4px 14px oklch(0 0 0 / 0.3);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: opacity 120ms ease;
+}
+
+#cstimer-app .cs-tip-bubble.is-below {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+
+#cstimer-app .cs-tip:hover > .cs-tip-bubble,
+#cstimer-app .cs-tip:focus-visible > .cs-tip-bubble {
+  opacity: 1;
+  visibility: visible;
+}
+
+#cstimer-app #stats .stattl,
+#cstimer-app #stats .myscroll {
+  overflow-x: visible;
+}
+
+#cstimer-app .logo-help {
+  font-size: 0.55em;
+  opacity: 0.85;
+}
+
+#cstimer-app .timer-hint {
+  margin-top: 0.2em;
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  opacity: 0.8;
+}
+
+#cstimer-app .timer-hint kbd {
+  padding: 0 0.3em;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+}
+
+/* 3: welcome dialog, help and guided tour */
+#cstimer-app .help-steps {
+  margin: 0 0 1em 1.2em;
+  padding: 0;
+}
+
+#cstimer-app .help-steps li {
+  margin-bottom: 0.3em;
+}
+
+#cstimer-app .glossary {
+  margin: 0;
+}
+
+#cstimer-app .glossary-row {
+  display: grid;
+  grid-template-columns: 6.5em 1fr;
+  gap: 0.6em;
+  padding: 0.25em 0.3em;
+}
+
+#cstimer-app .glossary-row:nth-child(even) {
+  background: color-mix(in oklch, var(--cs-border) 25%, transparent);
+}
+
+#cstimer-app .glossary dt {
+  font-weight: 700;
+}
+
+#cstimer-app .glossary dd {
+  margin: 0;
+}
+
+#cstimer-app .tour-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+}
+
+#cstimer-app .tour-backdrop {
+  position: fixed;
+  inset: 0;
+  background: oklch(0 0 0 / 0.55);
+}
+
+#cstimer-app .tour-highlight {
+  position: fixed;
+  border: 3px solid var(--cs-enabled);
+  border-radius: 10px;
+  box-shadow: 0 0 0 9999px oklch(0 0 0 / 0.55);
+  pointer-events: none;
+  transition:
+    top 200ms ease,
+    left 200ms ease,
+    width 200ms ease,
+    height 200ms ease;
+}
+
+#cstimer-app .tour-card {
+  position: fixed;
+  width: min(340px, calc(100vw - 24px));
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: oklch(0.99 0 0);
+  color: oklch(0.2 0.02 260);
+  font-family: system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
+  box-shadow: 0 8px 28px oklch(0 0 0 / 0.35);
+}
+
+#cstimer-app .tour-card p {
+  margin: 0.4em 0 0.8em;
+}
+
+#cstimer-app .tour-buttons {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+#cstimer-app .tour-buttons button {
+  padding: 6px 12px;
+  border: 1px solid oklch(0.8 0.01 260);
+  border-radius: 6px;
+  background: oklch(0.97 0 0);
+  color: inherit;
+  cursor: pointer;
+}
+
+#cstimer-app .tour-buttons .tour-primary {
+  border-color: var(--cs-enabled);
+  background: var(--cs-enabled);
+  color: oklch(1 0 0);
+}
+
+#cstimer-app .tour-buttons .tour-skip {
+  margin-right: auto;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+}
+
+/* 4: undo snackbar after deleting */
+#cstimer-app .undo-snackbar {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 2600;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  max-width: calc(100vw - 24px);
+  padding: 10px 12px 10px 16px;
+  border-radius: 8px;
+  background: oklch(0.22 0.02 260);
+  color: oklch(0.98 0 0);
+  font-family: system-ui, sans-serif;
+  font-size: 15px;
+  box-shadow: 0 6px 20px oklch(0 0 0 / 0.35);
+  transform: translateX(-50%);
+}
+
+#cstimer-app .undo-snackbar button {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--cs-enabled);
+  color: oklch(1 0 0);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* 5: settings search and basic/advanced tabs */
+#cstimer-app .option-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+  align-items: center;
+  margin-bottom: 0.6em;
+}
+
+#cstimer-app .option-search {
+  flex: 1 1 12em;
+  min-width: 0;
+  padding: 0.3em 0.5em;
+  border: 1px solid var(--cs-border);
+  border-radius: 6px;
+  color: var(--cs-fg);
+  background: var(--cs-input);
+  font: inherit;
+}
+
+#cstimer-app .option-search::placeholder {
+  color: color-mix(in oklch, var(--cs-fg) 65%, transparent);
+}
+
+#cstimer-app .option-tabs {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--cs-border);
+  border-radius: 6px;
+}
+
+#cstimer-app .option-tab {
+  padding: 0.3em 0.8em;
+  border: 0;
+  color: var(--cs-fg);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+#cstimer-app .option-tab.is-active {
+  background: var(--cs-enabled);
+}
+
+#cstimer-app .option-level {
+  margin-left: 0.4em;
+  padding: 0 0.4em;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 0.8em;
+  opacity: 0.8;
+}
+
+#cstimer-app .option-hint {
+  margin: 0.4em 0;
+  font-size: 0.9em;
+  opacity: 0.85;
+}

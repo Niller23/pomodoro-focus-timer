@@ -1,6 +1,8 @@
 import {
   useCallback,
   useEffect,
+  useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -26,14 +28,32 @@ import {
   type Solve,
   type TimerSettings,
 } from "@/lib/cstimer";
+import {
+  GLOSSARY,
+  ONBOARDING_STORAGE_KEY,
+  OPTION_DEFINITIONS,
+  TOUR_STEPS,
+  filterOptions,
+  solveCountLabel,
+  type GlossaryKey,
+  type OptionDefinition,
+  type OptionLevel,
+} from "@/lib/ux";
 
 type TimerPhase = "idle" | "holding" | "ready" | "running";
-type DialogName = "options" | "export" | "about" | "donate" | "solve" | null;
+type DialogName = "options" | "export" | "help" | "donate" | "solve" | "welcome" | null;
 type SortColumn = "index" | "time" | "ao5" | "ao12";
+
+interface UndoAction {
+  message: string;
+  restore: () => void;
+}
+
+const UNDO_TIMEOUT_MS = 6000;
 
 const CATEGORY_OPTIONS = [
   ["wca", "WCA"],
-  ["input", "Input"],
+  ["input", "Vlastní zamíchání…"],
   ["333", "3x3x3"],
   ["222so", "2x2x2"],
   ["444wca", "4x4x4"],
@@ -44,7 +64,7 @@ const CATEGORY_OPTIONS = [
   ["mgmp", "Megaminx"],
   ["pyrso", "Pyraminx"],
   ["skbso", "Skewb"],
-  ["ftoso", "FTO (Face-Turning Octahedron)"],
+  ["ftoso", "FTO (osmistěn)"],
   ["sqrs", "Square-1"],
 ] as const;
 
@@ -55,22 +75,78 @@ function activateOnKeyboard(event: ReactKeyboardEvent<HTMLElement>, action: () =
   action();
 }
 
+function readStorage(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Storage can be unavailable (private mode); the app still works without it.
+  }
+}
+
+/** Explanation bubble shown on hover or keyboard focus (doporučení 1 a 2). */
+function Tip({
+  text,
+  children,
+  below = false,
+}: {
+  text: string;
+  children: ReactNode;
+  below?: boolean;
+}) {
+  const id = useId();
+  return (
+    <span className="cs-tip" tabIndex={0} aria-describedby={id}>
+      {children}
+      <span id={id} role="tooltip" className={`cs-tip-bubble${below ? " is-below" : ""}`}>
+        {text}
+      </span>
+    </span>
+  );
+}
+
+function Term({ name, below = false }: { name: GlossaryKey; below?: boolean }) {
+  const entry = GLOSSARY[name];
+  return (
+    <Tip text={entry.explanation} below={below}>
+      {entry.term}
+    </Tip>
+  );
+}
+
 interface NavButtonProps {
   className: string;
   label: ReactNode;
   icon: string;
   ariaLabel: string;
+  hint: string;
   active?: boolean;
   onClick: () => void;
 }
 
-function NavButton({ className, label, icon, ariaLabel, active = false, onClick }: NavButtonProps) {
+function NavButton({
+  className,
+  label,
+  icon,
+  ariaLabel,
+  hint,
+  active = false,
+  onClick,
+}: NavButtonProps) {
   return (
     <div
       className={`mybutton ${className}${active ? " enable" : ""}`}
       role="button"
       tabIndex={0}
       aria-label={ariaLabel}
+      title={hint}
       onClick={onClick}
       onKeyDown={(event) => activateOnKeyboard(event, onClick)}
     >
@@ -81,6 +157,20 @@ function NavButton({ className, label, icon, ariaLabel, active = false, onClick 
         </span>
       </div>
     </div>
+  );
+}
+
+function HideButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <span
+      className="chide"
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      onKeyDown={(event) => activateOnKeyboard(event, onClick)}
+    />
   );
 }
 
@@ -206,18 +296,14 @@ function StatsPanel({
 
   return (
     <div id="stats" className="mywindow">
-      <span
-        className="chide"
-        role="button"
-        tabIndex={0}
-        aria-label="Hide times"
-        onClick={onHide}
-        onKeyDown={(event) => activateOnKeyboard(event, onHide)}
-      />
+      <HideButton label="Skrýt seznam časů" onClick={onHide} />
       <div className="session-row">
-        <span className="click">Session</span>
+        <span>
+          <Term name="session" below />
+        </span>
         <select
           aria-label="Session"
+          title="Vybrat, přidat nebo smazat session"
           value={sessionName}
           onChange={(event) => onSessionChange(event.target.value)}
         >
@@ -226,21 +312,29 @@ function StatsPanel({
               {name}
             </option>
           ))}
-          <option value="new">New..</option>
-          <option value="del">Delete..</option>
+          <option value="new">Nová session…</option>
+          <option value="del">Smazat session…</option>
         </select>
-        <input type="button" value="X" aria-label="Clear session" onClick={onClear} />
+        <input
+          type="button"
+          value="Vymazat"
+          aria-label="Vymazat všechny časy v této session"
+          title="Vymazat všechny časy v této session"
+          onClick={onClear}
+        />
       </div>
       <div className="statc">
         <table className="sumtable table">
           <tbody>
             <tr>
               <th />
-              <th>current</th>
-              <th>best</th>
+              <th>aktuální</th>
+              <th>
+                <Term name="best" below />
+              </th>
             </tr>
             <tr>
-              <th className="time-label">time</th>
+              <th className="time-label">čas</th>
               <td>{formatStatistic(current, precision)}</td>
               <td>{formatStatistic(best, precision)}</td>
             </tr>
@@ -253,34 +347,54 @@ function StatsPanel({
             <tbody>
               <tr className="session-summary">
                 <th colSpan={4}>
-                  solve: {validCount}/{solves.length}
-                  <br />
-                  mean: {mean === null ? "DNF" : formatStatistic(mean, precision)}
+                  {solves.length === 0 ? (
+                    "Zatím žádné pokusy"
+                  ) : (
+                    <>
+                      platné pokusy: {validCount}/{solves.length}
+                      <br />
+                      <Term name="mean" below />:{" "}
+                      {mean === null ? "DNF" : formatStatistic(mean, precision)}
+                    </>
+                  )}
                 </th>
               </tr>
               <tr>
                 <th>
                   <button
                     className="table-sort"
-                    aria-label="Sort by solve number"
+                    aria-label="Řadit podle pořadí pokusu"
+                    title="Řadit podle pořadí pokusu"
                     onClick={() => sortBy("index")}
                   >
-                    ⌕
+                    #
                   </button>
                 </th>
                 <th>
-                  <button className="table-sort" onClick={() => sortBy("time")}>
-                    time
+                  <button
+                    className="table-sort"
+                    title="Řadit podle času"
+                    onClick={() => sortBy("time")}
+                  >
+                    čas
                   </button>
                 </th>
                 <th>
-                  <button className="table-sort" onClick={() => sortBy("ao5")}>
-                    ao5
+                  <button
+                    className="table-sort"
+                    title="Řadit podle ao5"
+                    onClick={() => sortBy("ao5")}
+                  >
+                    <Term name="ao5" below />
                   </button>
                 </th>
                 <th>
-                  <button className="table-sort" onClick={() => sortBy("ao12")}>
-                    ao12
+                  <button
+                    className="table-sort"
+                    title="Řadit podle ao12"
+                    onClick={() => sortBy("ao12")}
+                  >
+                    <Term name="ao12" below />
                   </button>
                 </th>
               </tr>
@@ -290,7 +404,8 @@ function StatsPanel({
                   className="click solve-row"
                   role="button"
                   tabIndex={0}
-                  aria-label={`Solve ${index + 1}: ${solveDisplayTime(solve, precision)}`}
+                  title="Kliknutím přidáte +2, DNF nebo pokus smažete"
+                  aria-label={`Pokus ${index + 1}: ${solveDisplayTime(solve, precision)}`}
                   onClick={() => onSelectSolve(solve.id)}
                   onKeyDown={(event) => activateOnKeyboard(event, () => onSelectSolve(solve.id))}
                 >
@@ -308,27 +423,248 @@ function StatsPanel({
   );
 }
 
-function OptionCheck({
-  label,
-  checked,
+/** Settings with search and basic/advanced split (doporučení 5). */
+function OptionsDialog({
+  settings,
+  initialQuery,
   onChange,
+  onReset,
+  onExport,
+  onClose,
 }: {
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
+  settings: TimerSettings;
+  initialQuery: string;
+  onChange: (update: Partial<TimerSettings>) => void;
+  onReset: () => void;
+  onExport: () => void;
+  onClose: () => void;
 }) {
+  const [query, setQuery] = useState(initialQuery);
+  const [level, setLevel] = useState<OptionLevel>("basic");
+  const searching = query.trim().length > 0;
+  const visible = filterOptions(OPTION_DEFINITIONS, query, level);
+  const sections = Array.from(new Set(visible.map((option) => option.section)));
+
+  const renderControl = (option: OptionDefinition) => {
+    switch (option.id) {
+      case "showAverages":
+      case "hideWhenTiming":
+      case "useMouse":
+      case "useMilliseconds":
+        return (
+          <input
+            type="checkbox"
+            checked={settings[option.id]}
+            onChange={(event) =>
+              onChange({ [option.id]: event.target.checked } as Partial<TimerSettings>)
+            }
+          />
+        );
+      case "timerSize":
+        return (
+          <select
+            value={settings.timerSize}
+            onChange={(event) => onChange({ timerSize: Number(event.target.value) })}
+          >
+            <option value={16}>Malá</option>
+            <option value={20}>Normální</option>
+            <option value={24}>Velká</option>
+          </select>
+        );
+      case "scrambleSize":
+        return (
+          <select
+            value={settings.scrambleSize}
+            onChange={(event) => onChange({ scrambleSize: Number(event.target.value) })}
+          >
+            <option value={1.6}>Malá</option>
+            <option value={2.14286}>Normální</option>
+            <option value={3}>Velká</option>
+          </select>
+        );
+      case "theme":
+        return (
+          <select
+            value={settings.theme}
+            onChange={(event) => onChange({ theme: event.target.value as TimerSettings["theme"] })}
+          >
+            <option value="default">csTimer (výchozí)</option>
+            <option value="dark">Tmavé</option>
+            <option value="blue">Modré</option>
+          </select>
+        );
+    }
+  };
+
   return (
-    <label className="option-row">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      <span>{label}</span>
-      <span className="help-link" aria-hidden="true">
-        [?]
-      </span>
-    </label>
+    <Dialog
+      title="NASTAVENÍ"
+      className="dialogoption"
+      onClose={onClose}
+      buttons={
+        <>
+          <input type="button" className="buttonOK" value="OK" onClick={onClose} />
+          <input
+            type="button"
+            className="buttonOK"
+            value="Obnovit výchozí"
+            title="Vrátit všechna nastavení na výchozí hodnoty"
+            onClick={onReset}
+          />
+          <input
+            type="button"
+            className="buttonOK"
+            value="Záloha dat"
+            title="Export a import časů a nastavení"
+            onClick={onExport}
+          />
+        </>
+      }
+    >
+      <div className="option-toolbar">
+        <input
+          type="search"
+          className="option-search"
+          placeholder="Hledat v nastavení…"
+          aria-label="Hledat v nastavení"
+          value={query}
+          autoFocus
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <div className="option-tabs" role="tablist" aria-label="Úroveň nastavení">
+          {(
+            [
+              ["basic", "Základní"],
+              ["advanced", "Pokročilé"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={!searching && level === value}
+              className={`option-tab${!searching && level === value ? " is-active" : ""}`}
+              onClick={() => {
+                setQuery("");
+                setLevel(value);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {searching && (
+        <p className="option-hint">Výsledky hledání ve všech nastaveních ({visible.length}).</p>
+      )}
+      {visible.length === 0 && (
+        <p className="option-hint">
+          Nic nenalezeno. Zkuste jiné slovo, např. „čas“, „barva“ nebo „zamíchání“.
+        </p>
+      )}
+      {sections.map((section) => (
+        <section key={section} className="option-section">
+          <h2>{section}</h2>
+          {visible
+            .filter((option) => option.section === section)
+            .map((option) => (
+              <label key={option.id} className="option-row">
+                {renderControl(option)} <span>{option.label}</span>
+                {searching && (
+                  <span className="option-level">
+                    {option.level === "basic" ? "Základní" : "Pokročilé"}
+                  </span>
+                )}
+                <Tip text={option.description}>
+                  <span className="help-link">[?]</span>
+                </Tip>
+              </label>
+            ))}
+        </section>
+      ))}
+      {!searching && level === "basic" && (
+        <p className="option-hint">
+          Další volby (skrytí prvků při měření, ovládání myší, milisekundy) najdete v záložce
+          Pokročilé.
+        </p>
+      )}
+    </Dialog>
+  );
+}
+
+/** First-visit guided tour (doporučení 3). */
+function Tour({
+  step,
+  onNext,
+  onBack,
+  onClose,
+}: {
+  step: number;
+  onNext: () => void;
+  onBack: () => void;
+  onClose: () => void;
+}) {
+  const current = TOUR_STEPS[step]!;
+  const [rect, setRect] = useState<DOMRect | null>(null);
+
+  useLayoutEffect(() => {
+    const update = () => {
+      const element = document.querySelector(current.target);
+      setRect(element ? element.getBoundingClientRect() : null);
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [current.target]);
+
+  const isLast = step === TOUR_STEPS.length - 1;
+  const cardBelow = rect ? rect.top + rect.height / 2 < window.innerHeight / 2 : true;
+  const cardStyle = rect
+    ? {
+        top: cardBelow ? Math.min(rect.bottom + 12, window.innerHeight - 220) : undefined,
+        bottom: cardBelow ? undefined : Math.max(window.innerHeight - rect.top + 12, 12),
+        left: Math.min(Math.max(rect.left, 12), Math.max(12, window.innerWidth - 352)),
+      }
+    : { top: "30%", left: "50%", transform: "translateX(-50%)" };
+
+  return (
+    <div className="tour-layer" role="dialog" aria-modal="true" aria-label="Průvodce csTimerem">
+      {rect ? (
+        <div
+          className="tour-highlight"
+          style={{
+            top: rect.top - 6,
+            left: rect.left - 6,
+            width: rect.width + 12,
+            height: rect.height + 12,
+          }}
+        />
+      ) : (
+        <div className="tour-backdrop" />
+      )}
+      <div className="tour-card" style={cardStyle}>
+        <strong>{current.title}</strong>
+        <p>{current.text}</p>
+        <div className="tour-buttons">
+          <button type="button" className="tour-skip" onClick={onClose}>
+            Ukončit průvodce
+          </button>
+          {step > 0 && (
+            <button type="button" onClick={onBack}>
+              Zpět
+            </button>
+          )}
+          <button
+            type="button"
+            className="tour-primary"
+            autoFocus
+            onClick={isLast ? onClose : onNext}
+          >
+            {isLast ? "Hotovo" : "Další"}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -345,21 +681,27 @@ export default function CsTimerApp() {
   const [statsVisible, setStatsVisible] = useState(true);
   const [toolsVisible, setToolsVisible] = useState(false);
   const [dialog, setDialog] = useState<DialogName>(null);
+  const [optionsQuery, setOptionsQuery] = useState("");
   const [selectedSolveId, setSelectedSolveId] = useState<string | null>(null);
   const [backupText, setBackupText] = useState("");
   const [importError, setImportError] = useState("");
+  const [exportCopied, setExportCopied] = useState(false);
   const [copied, setCopied] = useState(false);
   const [toolFunction, setToolFunction] = useState("scrgen");
   const [toolCount, setToolCount] = useState(5);
   const [toolScrambles, setToolScrambles] = useState<string[]>([]);
+  const [tourStep, setTourStep] = useState<number | null>(null);
+  const [undo, setUndo] = useState<UndoAction | null>(null);
   const startTimeRef = useRef(0);
   const holdTimeoutRef = useRef<number | null>(null);
+  const undoTimeoutRef = useRef<number | null>(null);
 
   const solves = sessions[currentSession] ?? [];
   const currentScramble = scrambleState.items[scrambleState.index] ?? INITIAL_SCRAMBLE;
   const precision = settings.useMilliseconds ? 3 : 2;
   const selectedSolve = solves.find((solve) => solve.id === selectedSolveId) ?? null;
   const hidePanels = phase === "running" && settings.hideWhenTiming;
+  const overlayOpen = dialog !== null || tourStep !== null;
 
   const nextScramble = useCallback(() => {
     setScrambleState((previous) => {
@@ -385,7 +727,7 @@ export default function CsTimerApp() {
   };
 
   const startHold = useCallback(() => {
-    if (phase !== "idle" || dialog) return;
+    if (phase !== "idle" || overlayOpen) return;
     clearHoldTimeout();
     setElapsed(0);
     setPhase("holding");
@@ -393,7 +735,7 @@ export default function CsTimerApp() {
       setPhase((current) => (current === "holding" ? "ready" : current));
       holdTimeoutRef.current = null;
     }, 300);
-  }, [dialog, phase]);
+  }, [overlayOpen, phase]);
 
   const releaseHold = useCallback(() => {
     if (phase !== "holding" && phase !== "ready") return;
@@ -442,7 +784,7 @@ export default function CsTimerApp() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (dialog) return;
+      if (overlayOpen) return;
       if (phase === "running") {
         event.preventDefault();
         stopTimer();
@@ -459,7 +801,7 @@ export default function CsTimerApp() {
       startHold();
     };
     const onKeyUp = (event: KeyboardEvent) => {
-      if (dialog || event.code !== "Space") return;
+      if (overlayOpen || event.code !== "Space") return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (
         target?.closest("input, select, textarea, button, [role='button']") &&
@@ -475,7 +817,7 @@ export default function CsTimerApp() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, [dialog, phase, releaseHold, startHold, stopTimer]);
+  }, [overlayOpen, phase, releaseHold, startHold, stopTimer]);
 
   useEffect(() => {
     const updateLayout = () => {
@@ -487,20 +829,74 @@ export default function CsTimerApp() {
     return () => window.removeEventListener("resize", updateLayout);
   }, []);
 
-  useEffect(() => () => clearHoldTimeout(), []);
+  // Welcome dialog on the first visit (doporučení 3).
+  useEffect(() => {
+    if (readStorage(ONBOARDING_STORAGE_KEY) !== "1") setDialog("welcome");
+  }, []);
+
+  useEffect(
+    () => () => {
+      clearHoldTimeout();
+      if (undoTimeoutRef.current !== null) window.clearTimeout(undoTimeoutRef.current);
+    },
+    [],
+  );
+
+  const showUndo = (action: UndoAction) => {
+    if (undoTimeoutRef.current !== null) window.clearTimeout(undoTimeoutRef.current);
+    setUndo(action);
+    undoTimeoutRef.current = window.setTimeout(() => {
+      setUndo(null);
+      undoTimeoutRef.current = null;
+    }, UNDO_TIMEOUT_MS);
+  };
+
+  const runUndo = () => {
+    if (!undo) return;
+    undo.restore();
+    setUndo(null);
+    if (undoTimeoutRef.current !== null) {
+      window.clearTimeout(undoTimeoutRef.current);
+      undoTimeoutRef.current = null;
+    }
+  };
+
+  const finishOnboarding = () => {
+    writeStorage(ONBOARDING_STORAGE_KEY, "1");
+    setTourStep(null);
+    setDialog(null);
+  };
+
+  const startTour = () => {
+    writeStorage(ONBOARDING_STORAGE_KEY, "1");
+    setScrambleVisible(true);
+    setStatsVisible(true);
+    setDialog(null);
+    setTourStep(0);
+  };
 
   const openDialog = (name: Exclude<DialogName, null>) => {
     if (name === "export") {
       setBackupText(JSON.stringify({ sessions, settings }, null, 2));
       setImportError("");
+      setExportCopied(false);
     }
+    if (name === "options") setOptionsQuery("");
     setDialog(name);
+  };
+
+  const openScrambleOptions = () => {
+    setOptionsQuery("zamíchání");
+    setDialog("options");
   };
 
   const changeCategory = (value: string) => {
     setCategory(value);
     if (value === "input") {
-      const entered = window.prompt("Input Scramble(s)", currentScramble);
+      const entered = window.prompt(
+        "Zadejte vlastní zamíchání (tahy oddělené mezerou):",
+        currentScramble,
+      );
       if (entered?.trim()) setScrambleState({ items: [entered.trim()], index: 0 });
       return;
     }
@@ -516,9 +912,13 @@ export default function CsTimerApp() {
   };
 
   const copyScramble = async () => {
-    await navigator.clipboard.writeText(currentScramble);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1200);
+    try {
+      await navigator.clipboard.writeText(currentScramble);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1200);
+    } catch {
+      // Clipboard can be blocked by the browser; nothing to do.
+    }
   };
 
   const changeSession = (value: string) => {
@@ -529,24 +929,52 @@ export default function CsTimerApp() {
       return;
     }
     if (value === "del") {
-      if (!window.confirm(`delete session [${currentSession}]?`)) return;
+      const count = solves.length;
+      if (
+        !window.confirm(
+          `Smazat session ${currentSession}? Smaže se ${solveCountLabel(count)}.\nSmazání půjde hned potom vrátit tlačítkem „Zpět“.`,
+        )
+      )
+        return;
+      const snapshot = sessions;
+      const deletedName = currentSession;
       setSessions((previous) => {
         const next = { ...previous };
-        delete next[currentSession];
+        delete next[deletedName];
         return Object.keys(next).length > 0 ? next : { "1": [] };
       });
       const remaining = Object.keys(sessions)
-        .filter((name) => name !== currentSession)
+        .filter((name) => name !== deletedName)
         .sort((a, b) => Number(a) - Number(b));
       setCurrentSession(remaining[0] ?? "1");
+      showUndo({
+        message: `Session ${deletedName} (${solveCountLabel(count)}) byla smazána.`,
+        restore: () => {
+          setSessions(snapshot);
+          setCurrentSession(deletedName);
+        },
+      });
       return;
     }
     setCurrentSession(value);
   };
 
   const clearSession = () => {
-    if (solves.length === 0 || !window.confirm("reset all times in this session?")) return;
-    setSessions((previous) => ({ ...previous, [currentSession]: [] }));
+    const count = solves.length;
+    if (
+      count === 0 ||
+      !window.confirm(
+        `Vymazat všechny časy v session ${currentSession}? Smaže se ${solveCountLabel(count)}.\nSmazání půjde hned potom vrátit tlačítkem „Zpět“.`,
+      )
+    )
+      return;
+    const sessionName = currentSession;
+    const previousSolves = solves;
+    setSessions((previous) => ({ ...previous, [sessionName]: [] }));
+    showUndo({
+      message: `Vymazáno: ${solveCountLabel(count)}.`,
+      restore: () => setSessions((previous) => ({ ...previous, [sessionName]: previousSolves })),
+    });
   };
 
   const selectSolve = (id: string) => {
@@ -566,32 +994,58 @@ export default function CsTimerApp() {
     }));
   };
 
+  // Delete immediately and offer „Zpět“ instead of a blocking confirmation (doporučení 4).
   const deleteSelectedSolve = () => {
-    if (!selectedSolveId || !window.confirm("delete this time?")) return;
+    if (!selectedSolveId) return;
+    const sessionName = currentSession;
+    const previousSolves = solves;
+    const index = previousSolves.findIndex((solve) => solve.id === selectedSolveId);
     setSessions((previous) => ({
       ...previous,
-      [currentSession]: (previous[currentSession] ?? []).filter(
-        (solve) => solve.id !== selectedSolveId,
-      ),
+      [sessionName]: (previous[sessionName] ?? []).filter((solve) => solve.id !== selectedSolveId),
     }));
     setDialog(null);
     setSelectedSolveId(null);
+    showUndo({
+      message: `Pokus ${index + 1} byl smazán.`,
+      restore: () => setSessions((previous) => ({ ...previous, [sessionName]: previousSolves })),
+    });
   };
 
   const importBackup = () => {
     const parsed = parseBackup(backupText);
     if (!parsed || Object.keys(parsed.sessions).length === 0) {
-      setImportError("No valid csTimer data found.");
+      setImportError(
+        "Kód neobsahuje platná data csTimeru. Zkontrolujte, že jste vložili celý zkopírovaný text, a zkuste to znovu.",
+      );
       return;
     }
+    const snapshot = { sessions, settings, currentSession };
     setSessions(parsed.sessions);
     setSettings(parsed.settings);
     setCurrentSession(Object.keys(parsed.sessions).sort((a, b) => Number(a) - Number(b))[0] ?? "1");
     setDialog(null);
+    showUndo({
+      message: "Data byla importována.",
+      restore: () => {
+        setSessions(snapshot.sessions);
+        setSettings(snapshot.settings);
+        setCurrentSession(snapshot.currentSession);
+      },
+    });
+  };
+
+  const copyBackup = async () => {
+    try {
+      await navigator.clipboard.writeText(backupText);
+      setExportCopied(true);
+    } catch {
+      setImportError("Kopírování se nepovedlo. Označte text ručně a zkopírujte ho (Ctrl+C).");
+    }
   };
 
   const timerPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!settings.useMouse || dialog) return;
+    if (!settings.useMouse || overlayOpen) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     if (phase === "running") stopTimer();
@@ -599,34 +1053,34 @@ export default function CsTimerApp() {
   };
 
   const timerPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!settings.useMouse || dialog) return;
+    if (!settings.useMouse || overlayOpen) return;
     event.preventDefault();
     releaseHold();
   };
 
   const distribution = [
-    ["< 5s", solves.filter((solve) => effectiveTime(solve) < 5000).length],
+    ["< 5 s", solves.filter((solve) => effectiveTime(solve) < 5000).length],
     [
-      "5–10s",
+      "5–10 s",
       solves.filter((solve) => effectiveTime(solve) >= 5000 && effectiveTime(solve) < 10000).length,
     ],
     [
-      "10–15s",
+      "10–15 s",
       solves.filter((solve) => effectiveTime(solve) >= 10000 && effectiveTime(solve) < 15000)
         .length,
     ],
     [
-      "15–20s",
+      "15–20 s",
       solves.filter((solve) => effectiveTime(solve) >= 15000 && effectiveTime(solve) < 20000)
         .length,
     ],
     [
-      "20–30s",
+      "20–30 s",
       solves.filter((solve) => effectiveTime(solve) >= 20000 && effectiveTime(solve) < 30000)
         .length,
     ],
     [
-      "> 30s",
+      "> 30 s",
       solves.filter((solve) => solve.penalty !== "dnf" && effectiveTime(solve) >= 30000).length,
     ],
     ["DNF", solves.filter((solve) => solve.penalty === "dnf").length],
@@ -634,7 +1088,7 @@ export default function CsTimerApp() {
 
   return (
     <div id="cstimer-app" data-theme={settings.theme} className={hidePanels ? "is-timing" : ""}>
-      <table id="timer" border={0} aria-label="Rubik's cube timer">
+      <table id="timer" border={0} aria-label="Časovač pro Rubikovu kostku">
         <tbody>
           <tr>
             <td id="container" style={{ fontFamily: "lcd", fontSize: `${settings.timerSize}em` }}>
@@ -645,18 +1099,28 @@ export default function CsTimerApp() {
                 data-phase={phase}
                 role="button"
                 tabIndex={0}
-                aria-label="Timer. Hold Space to start and press any key to stop."
+                aria-label="Časovač. Podržte mezerník, až čas zezelená, pusťte. Libovolnou klávesou měření zastavíte."
                 onPointerDown={timerPointerDown}
                 onPointerUp={timerPointerUp}
                 onPointerCancel={cancelHold}
               >
                 <LcdTime elapsed={elapsed} running={phase === "running"} precision={precision} />
               </div>
+              {phase === "idle" && solves.length === 0 && !hidePanels && (
+                <div className="timer-hint">
+                  Podržte <kbd>mezerník</kbd>, až čas zezelená, pusťte. Zastavíte libovolnou
+                  klávesou.
+                </div>
+              )}
               {settings.showAverages && !hidePanels && (
                 <div id="avgstr">
-                  <span>ao5: {formatStatistic(averageOf(solves, 5), precision)}</span>
+                  <span>
+                    <Term name="ao5" />: {formatStatistic(averageOf(solves, 5), precision)}
+                  </span>
                   <br />
-                  <span>ao12: {formatStatistic(averageOf(solves, 12), precision)}</span>
+                  <span>
+                    <Term name="ao12" />: {formatStatistic(averageOf(solves, 12), precision)}
+                  </span>
                 </div>
               )}
             </td>
@@ -668,29 +1132,38 @@ export default function CsTimerApp() {
         <div id="leftbar">
           <NavButton
             className="c1"
-            label="OPTION"
-            icon=""
-            ariaLabel="OPTION"
+            label={
+              <>
+                NASTA-
+                <br />
+                VENÍ
+              </>
+            }
+            icon=""
+            ariaLabel="Nastavení"
+            hint="Nastavení – vzhled, velikost času, ovládání časovače"
             onClick={() => openDialog("options")}
           />
           <NavButton
             className="c2"
-            label="EXPORT"
-            icon=""
-            ariaLabel="EXPORT"
+            label="ZÁLOHA"
+            icon=""
+            ariaLabel="Záloha dat"
+            hint="Záloha dat – export a import časů a nastavení"
             onClick={() => openDialog("export")}
           />
           <NavButton
             className="c3"
             label={
               <>
-                SCRA-
+                ZAMÍ-
                 <br />
-                MBLE
+                CHÁNÍ
               </>
             }
-            icon=""
-            ariaLabel="SCRAMBLE"
+            icon=""
+            ariaLabel="Zamíchání"
+            hint="Zobrazit nebo skrýt panel se zamícháním"
             active={scrambleVisible}
             onClick={() => setScrambleVisible((value) => !value)}
           />
@@ -699,40 +1172,48 @@ export default function CsTimerApp() {
             className="mybutton"
             role="button"
             tabIndex={0}
-            aria-label="About csTimer"
-            onClick={() => openDialog("about")}
-            onKeyDown={(event) => activateOnKeyboard(event, () => openDialog("about"))}
+            aria-label="Nápověda"
+            title="Nápověda, slovníček pojmů a průvodce"
+            onClick={() => openDialog("help")}
+            onKeyDown={(event) => activateOnKeyboard(event, () => openDialog("help"))}
           >
             <div>
-              <span>csTimer</span>
+              <span>
+                csTimer
+                <br />
+                <small className="logo-help">? nápověda</small>
+              </span>
             </div>
           </div>
           <NavButton
             className="c4"
             label={
               <>
-                LIST
+                SEZNAM
                 <br />
-                TIMES
+                ČASŮ
               </>
             }
-            icon=""
-            ariaLabel="LIST TIMES"
+            icon=""
+            ariaLabel="Seznam časů"
+            hint="Zobrazit nebo skrýt seznam časů a statistiky"
             active={statsVisible}
             onClick={() => setStatsVisible((value) => !value)}
           />
           <NavButton
             className="c5"
-            label="DONATE"
-            icon=""
-            ariaLabel="DONATE"
+            label="PODPOŘIT"
+            icon=""
+            ariaLabel="Podpořit projekt"
+            hint="Podpořit původní projekt csTimer"
             onClick={() => openDialog("donate")}
           />
           <NavButton
             className="c6"
-            label="TOOLS"
-            icon=""
-            ariaLabel="TOOLS"
+            label="NÁSTROJE"
+            icon=""
+            ariaLabel="Nástroje"
+            hint="Nástroje – generátor zamíchání a rozložení časů"
             active={toolsVisible}
             onClick={() => setToolsVisible((value) => !value)}
           />
@@ -744,18 +1225,12 @@ export default function CsTimerApp() {
             className="mywindow"
             style={{ fontFamily: "monospace", textAlign: "center" }}
           >
-            <span
-              className="chide"
-              role="button"
-              tabIndex={0}
-              aria-label="Hide scramble"
-              onClick={() => setScrambleVisible(false)}
-              onKeyDown={(event) => activateOnKeyboard(event, () => setScrambleVisible(false))}
-            />
+            <HideButton label="Skrýt zamíchání" onClick={() => setScrambleVisible(false)} />
             <div className="title">
               <span className="scramble-controls">
                 <select
-                  aria-label="Scramble category"
+                  aria-label="Kategorie zamíchání"
+                  title="Kategorie zamíchání"
                   value={category}
                   onChange={(event) => changeCategory(event.target.value)}
                 >
@@ -766,7 +1241,8 @@ export default function CsTimerApp() {
                   ))}
                 </select>{" "}
                 <select
-                  aria-label="Scramble type"
+                  aria-label="Typ hlavolamu"
+                  title="Typ hlavolamu"
                   value={scrambleType}
                   onChange={(event) => changeScrambleType(event.target.value)}
                 >
@@ -779,9 +1255,10 @@ export default function CsTimerApp() {
                 <input
                   type="button"
                   className="icon"
-                  value=""
-                  aria-label="Scramble options"
-                  onClick={() => openDialog("options")}
+                  value=""
+                  aria-label="Nastavení zamíchání"
+                  title="Nastavení zamíchání"
+                  onClick={openScrambleOptions}
                 />
               </span>{" "}
               <span className="scramble-navigation">
@@ -789,22 +1266,24 @@ export default function CsTimerApp() {
                   className="click"
                   role="button"
                   tabIndex={0}
+                  title="Předchozí zamíchání"
                   onClick={previousScramble}
                   onKeyDown={(event) => activateOnKeyboard(event, previousScramble)}
                 >
-                  last
+                  předchozí
                 </span>
-                /
+                {" / "}
                 <span
                   className="click"
                   role="button"
                   tabIndex={0}
+                  title="Další zamíchání"
                   onClick={nextScramble}
                   onKeyDown={(event) => activateOnKeyboard(event, nextScramble)}
                 >
-                  next
+                  další
                 </span>{" "}
-                scramble
+                <Term name="scramble" below />
               </span>
             </div>
             <div
@@ -812,7 +1291,7 @@ export default function CsTimerApp() {
               className="noselect"
               role="button"
               tabIndex={0}
-              title={copied ? "Copied!" : "Copy scramble"}
+              title={copied ? "Zkopírováno!" : "Kliknutím zkopírujete zamíchání"}
               style={{ fontSize: `${settings.scrambleSize}em`, cursor: "copy" }}
               onClick={copyScramble}
               onKeyDown={(event) => activateOnKeyboard(event, () => void copyScramble())}
@@ -837,28 +1316,21 @@ export default function CsTimerApp() {
 
         {toolsVisible && (
           <div id="toolsDiv" className="mywindow">
-            <span
-              className="chide"
-              role="button"
-              tabIndex={0}
-              aria-label="Hide tools"
-              onClick={() => setToolsVisible(false)}
-              onKeyDown={(event) => activateOnKeyboard(event, () => setToolsVisible(false))}
-            />
+            <HideButton label="Skrýt nástroje" onClick={() => setToolsVisible(false)} />
             <div className="tools-content">
-              <span>Function</span>
+              <span>Nástroj</span>
               <select
-                aria-label="Tool function"
+                aria-label="Nástroj"
                 value={toolFunction}
                 onChange={(event) => setToolFunction(event.target.value)}
               >
-                <option value="scrgen">Scramble Generator</option>
-                <option value="distribution">time distribution</option>
+                <option value="scrgen">Generátor zamíchání</option>
+                <option value="distribution">Rozložení časů</option>
               </select>
               {toolFunction === "scrgen" ? (
                 <div className="tool-generator">
                   <label>
-                    Number of scrambles{" "}
+                    Počet zamíchání{" "}
                     <input
                       type="number"
                       min={1}
@@ -872,7 +1344,7 @@ export default function CsTimerApp() {
                   <input
                     type="button"
                     className="buttonOK"
-                    value="Generate Scrambles!"
+                    value="Vygenerovat"
                     onClick={() =>
                       setToolScrambles(
                         Array.from({ length: toolCount }, () => generateScramble(scrambleType)),
@@ -880,7 +1352,7 @@ export default function CsTimerApp() {
                     }
                   />
                   <textarea
-                    aria-label="Generated scrambles"
+                    aria-label="Vygenerovaná zamíchání"
                     readOnly
                     rows={6}
                     value={toolScrambles.join("\n")}
@@ -890,8 +1362,8 @@ export default function CsTimerApp() {
                 <table className="table distribution-table">
                   <tbody>
                     <tr>
-                      <th>time</th>
-                      <th>solves</th>
+                      <th>čas</th>
+                      <th>pokusy</th>
                     </tr>
                     {distribution.map(([label, count]) => (
                       <tr key={label}>
@@ -907,119 +1379,52 @@ export default function CsTimerApp() {
         )}
       </div>
 
-      {dialog === "options" && (
+      {dialog === "welcome" && (
         <Dialog
-          title="OPTION"
-          className="dialogoption"
-          onClose={() => setDialog(null)}
+          title="Vítejte v csTimeru"
+          className="dialoglogo dialog-welcome"
+          onClose={finishOnboarding}
           buttons={
             <>
               <input
                 type="button"
                 className="buttonOK"
-                value="OK"
-                onClick={() => setDialog(null)}
+                value="Spustit průvodce"
+                autoFocus
+                onClick={startTour}
               />
               <input
                 type="button"
                 className="buttonOK"
-                value="Reset"
-                onClick={() => setSettings(DEFAULT_SETTINGS)}
-              />
-              <input
-                type="button"
-                className="buttonOK"
-                value="EXPORT"
-                onClick={() => openDialog("export")}
+                value="Přeskočit"
+                onClick={finishOnboarding}
               />
             </>
           }
         >
-          <section className="option-section">
-            <h2>🌐 Global</h2>
-            <OptionCheck
-              label="Hide all elements when timing"
-              checked={settings.hideWhenTiming}
-              onChange={(checked) =>
-                setSettings((value) => ({ ...value, hideWhenTiming: checked }))
-              }
-            />
-            <OptionCheck
-              label="Use mouse timer"
-              checked={settings.useMouse}
-              onChange={(checked) => setSettings((value) => ({ ...value, useMouse: checked }))}
-            />
-            <OptionCheck
-              label="show average label"
-              checked={settings.showAverages}
-              onChange={(checked) => setSettings((value) => ({ ...value, showAverages: checked }))}
-            />
-          </section>
-          <section className="option-section">
-            <h2>🖥 Display</h2>
-            <OptionCheck
-              label="Use milliseconds"
-              checked={settings.useMilliseconds}
-              onChange={(checked) =>
-                setSettings((value) => ({ ...value, useMilliseconds: checked }))
-              }
-            />
-            <label className="option-row">
-              Timer size:{" "}
-              <select
-                value={settings.timerSize}
-                onChange={(event) =>
-                  setSettings((value) => ({ ...value, timerSize: Number(event.target.value) }))
-                }
-              >
-                <option value={16}>Small</option>
-                <option value={20}>Normal</option>
-                <option value={24}>Large</option>
-              </select>
-            </label>
-            <label className="option-row">
-              Scramble size:{" "}
-              <select
-                value={settings.scrambleSize}
-                onChange={(event) =>
-                  setSettings((value) => ({ ...value, scrambleSize: Number(event.target.value) }))
-                }
-              >
-                <option value={1.6}>Small</option>
-                <option value={2.14286}>Normal</option>
-                <option value={3}>Large</option>
-              </select>
-            </label>
-            <label className="option-row">
-              Select color theme:{" "}
-              <select
-                value={settings.theme}
-                onChange={(event) =>
-                  setSettings((value) => ({
-                    ...value,
-                    theme: event.target.value as TimerSettings["theme"],
-                  }))
-                }
-              >
-                <option value="default">csTimer</option>
-                <option value="dark">Dark</option>
-                <option value="blue">Blue</option>
-              </select>
-            </label>
-          </section>
-          <section className="option-section">
-            <h2>⏱ Timer</h2>
-            <p>
-              Hold the space bar for 0.3 seconds. Release when the timer turns green. Press any key
-              to stop.
-            </p>
-          </section>
+          <p>
+            csTimer měří, jak rychle složíte Rubikovu kostku, a počítá vaše průměry podle pravidel{" "}
+            <Term name="wca" below />.
+          </p>
+          <p>Chcete krátkého průvodce (4 kroky, asi 30 sekund)?</p>
+          <p className="option-hint">Průvodce můžete kdykoli spustit znovu v Nápovědě.</p>
         </Dialog>
+      )}
+
+      {dialog === "options" && (
+        <OptionsDialog
+          settings={settings}
+          initialQuery={optionsQuery}
+          onChange={(update) => setSettings((value) => ({ ...value, ...update }))}
+          onReset={() => setSettings(DEFAULT_SETTINGS)}
+          onExport={() => openDialog("export")}
+          onClose={() => setDialog(null)}
+        />
       )}
 
       {dialog === "export" && (
         <Dialog
-          title="Data Import/Export"
+          title="Záloha dat (export / import)"
           className="dialogexport"
           onClose={() => setDialog(null)}
           buttons={
@@ -1033,20 +1438,24 @@ export default function CsTimerApp() {
               <input
                 type="button"
                 className="buttonOK"
-                value="Copy"
-                onClick={() => void navigator.clipboard.writeText(backupText)}
+                value={exportCopied ? "Zkopírováno ✓" : "Kopírovat"}
+                onClick={() => void copyBackup()}
               />
-              <input type="button" className="buttonOK" value="Import" onClick={importBackup} />
+              <input type="button" className="buttonOK" value="Importovat" onClick={importBackup} />
             </>
           }
         >
           <label className="export-label" htmlFor="backup-code">
-            Save this code, or type the saved code to import
+            Export: zkopírujte tento kód a uložte si ho. Import: vložte sem dříve uložený kód a
+            klikněte na Importovat.
           </label>
           <textarea
             id="backup-code"
             value={backupText}
-            onChange={(event) => setBackupText(event.target.value)}
+            onChange={(event) => {
+              setBackupText(event.target.value);
+              setImportError("");
+            }}
             spellCheck={false}
           />
           {importError && (
@@ -1057,45 +1466,68 @@ export default function CsTimerApp() {
         </Dialog>
       )}
 
-      {dialog === "about" && (
+      {dialog === "help" && (
         <Dialog
-          title="csTimer"
+          title="Nápověda"
           className="dialoglogo"
           onClose={() => setDialog(null)}
           buttons={
-            <input type="button" className="buttonOK" value="OK" onClick={() => setDialog(null)} />
+            <>
+              <input
+                type="button"
+                className="buttonOK"
+                value="OK"
+                onClick={() => setDialog(null)}
+              />
+              <input
+                type="button"
+                className="buttonOK"
+                value="Spustit průvodce znovu"
+                onClick={startTour}
+              />
+            </>
           }
         >
-          <h2>csTimer version 2026.11.01</h2>
-          <p>Professional Speedcubing/Training Timer</p>
-          <h3>Basic functions</h3>
-          <ul>
-            <li>Hold Space to ready the timer, release to start, and press any key to stop.</li>
-            <li>Click last/next scramble to navigate generated scrambles.</li>
-            <li>Click a recorded time to set +2, DNF, or delete it.</li>
-          </ul>
-          <p>
+          <h2>Jak začít</h2>
+          <ol className="help-steps">
+            <li>Zamíchejte kostku podle tahů v panelu Zamíchání.</li>
+            <li>Podržte mezerník (na mobilu prst na čase). Čas zčervená a po chvíli zezelená.</li>
+            <li>Pusťte mezerník – měření začne. Po složení stiskněte libovolnou klávesu.</li>
+            <li>Čas se uloží do seznamu. Kliknutím na něj přidáte +2, DNF nebo ho smažete.</li>
+          </ol>
+          <h2>Slovníček pojmů</h2>
+          <dl className="glossary">
+            {Object.values(GLOSSARY).map((entry) => (
+              <div key={entry.term} className="glossary-row">
+                <dt>{entry.term}</dt>
+                <dd>{entry.explanation}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="option-hint">
+            Prototyp vychází z csTimeru verze 2026.11.01 –{" "}
             <a className="click" href="https://cstimer.net/" target="_blank" rel="noreferrer">
-              Original csTimer website
+              původní web csTimer
             </a>
+            .
           </p>
         </Dialog>
       )}
 
       {dialog === "donate" && (
         <Dialog
-          title="DONATE"
+          title="PODPOŘIT"
           className="dialogdonate"
           onClose={() => setDialog(null)}
           buttons={
             <input type="button" className="buttonOK" value="OK" onClick={() => setDialog(null)} />
           }
         >
-          <h2>Support the original csTimer project</h2>
-          <p>Visit the original website to support its development.</p>
+          <h2>Podpořte původní projekt csTimer</h2>
+          <p>Vývoj csTimeru můžete podpořit na jeho původním webu.</p>
           <p>
             <a className="click" href="https://cstimer.net/" target="_blank" rel="noreferrer">
-              Open csTimer
+              Otevřít csTimer
             </a>
           </p>
         </Dialog>
@@ -1118,32 +1550,57 @@ export default function CsTimerApp() {
                 type="button"
                 className="buttonOK"
                 value="+2"
+                title={GLOSSARY.plus2.explanation}
                 onClick={() => updateSelectedPenalty("plus2")}
               />
               <input
                 type="button"
                 className="buttonOK"
                 value="DNF"
+                title={GLOSSARY.dnf.explanation}
                 onClick={() => updateSelectedPenalty("dnf")}
               />
               <input
                 type="button"
                 className="buttonOK"
-                value="Delete"
+                value="Smazat"
+                title="Smazat pokus (půjde vrátit tlačítkem Zpět)"
                 onClick={deleteSelectedSolve}
               />
             </>
           }
         >
           <dl className="solve-details">
-            <dt>Time</dt>
+            <dt>Čas</dt>
             <dd>{solveDisplayTime(selectedSolve, precision)}</dd>
-            <dt>Scramble</dt>
+            <dt>Zamíchání</dt>
             <dd>{selectedSolve.scramble}</dd>
-            <dt>Date</dt>
-            <dd>{new Date(selectedSolve.date).toLocaleString()}</dd>
+            <dt>Datum</dt>
+            <dd>{new Date(selectedSolve.date).toLocaleString("cs-CZ")}</dd>
           </dl>
+          <p className="option-hint">
+            <strong>+2</strong> = penalizace 2 sekundy, <strong>DNF</strong> = nedokončený pokus.
+            Opětovným kliknutím penalizaci zrušíte.
+          </p>
         </Dialog>
+      )}
+
+      {tourStep !== null && (
+        <Tour
+          step={tourStep}
+          onNext={() => setTourStep((step) => Math.min((step ?? 0) + 1, TOUR_STEPS.length - 1))}
+          onBack={() => setTourStep((step) => Math.max((step ?? 0) - 1, 0))}
+          onClose={finishOnboarding}
+        />
+      )}
+
+      {undo && (
+        <div className="undo-snackbar" role="status" aria-live="polite">
+          <span>{undo.message}</span>
+          <button type="button" onClick={runUndo}>
+            Zpět
+          </button>
+        </div>
       )}
     </div>
   );
